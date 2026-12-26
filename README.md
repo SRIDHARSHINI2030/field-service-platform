@@ -55,7 +55,7 @@ To start with an empty system instead of made-up data, leave out the data script
 npm run owner -- "Judith Tamber" judith@example.com
 ```
 
-It prints a link with which the owner chooses a password. Everybody else is added on the website.
+It prints a link with which the owner chooses a password. Everybody else is added on the website. The same command makes a new link for an owner who forgot the password.
 
 ## Tests
 
