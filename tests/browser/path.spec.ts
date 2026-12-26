@@ -1,8 +1,9 @@
 // One job from the customer's request to the draft invoice, in three windows.
 
 import { expect, test, type Page } from "@playwright/test";
+import pg from "pg";
 import { report } from "../report.ts";
-import { openAs, PHONE } from "./helpers.ts";
+import { adminUrl, openAs, PHONE } from "./helpers.ts";
 
 /** What sticks out on the right of a phone screen, so that the page would move sideways. */
 const tooWide = (page: Page) =>
@@ -91,4 +92,17 @@ test("a lost connection keeps what was typed, and sending again makes one job", 
   await customer.getByRole("button", { name: "Send request" }).click();
   await expect(customer.getByRole("heading", { name: "My visits" })).toBeVisible();
   await expect(customer.getByText("Strange noise")).toHaveCount(1);
+});
+
+test("the website goes on after the database has cut every connection", async ({ browser }) => {
+  const office = await openAs(browser, "dispatcher.a1");
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  await admin.query("grant fsp_web to fsp_admin");
+  const { rows } = await admin.query("select count(pg_terminate_backend(pid))::int as cut from pg_stat_activity where usename = 'fsp_web'");
+  await admin.end();
+  expect(rows[0].cut).toBeGreaterThan(0);
+  await office.goto("/board");
+  await expect(office.getByRole("heading", { name: /^To book/ })).toBeVisible();
+  report("browser", `Database cut ${rows[0].cut} connections under the running website: the next page loaded`);
 });

@@ -2,6 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes, scryptSync } from "node:crypto";
+import { once } from "node:events";
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ const website = spawn(process.execPath, ["node_modules/next/dist/bin/next", "sta
 
 process.on("SIGTERM", async () => {
   website.kill();
+  await once(website, "exit");
   await postgres.stop();
   rmSync(folder, { recursive: true, force: true });
   process.exit(0);

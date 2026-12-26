@@ -20,7 +20,12 @@ export type Database = pg.PoolClient;
 const store = globalThis as { fspPool?: pg.Pool };
 
 function pool() {
-  store.fspPool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+  if (!store.fspPool) {
+    store.fspPool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+    // When the database restarts, connections that wait in the pool are cut. The pool opens new ones by
+    // itself. Without this line each cut one would be reported as an unhandled error.
+    store.fspPool.on("error", (error) => console.error("A database connection was lost:", error.message));
+  }
   return store.fspPool;
 }
 
