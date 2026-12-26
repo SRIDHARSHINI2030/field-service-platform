@@ -14,7 +14,7 @@ These things are settled in the database and not left to the website's code:
 
 ## State
 
-Finished: one job from request to invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, the owner's overview with a load test, accounts and settings that the client looks after alone, and the security check. Still to come: a run against Stripe itself and the recorded demo.
+Finished: one job from request to invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, the owner's overview with a load test, accounts and settings that the client looks after alone, and the security check. Still to come: a run against Stripe itself.
 
 ## Run it
 
@@ -76,7 +76,7 @@ set DEMO_PASSWORD=...
 .venv\Scripts\locust -f load/locustfile.py --headless --host http://localhost:3000 -u 71 -r 1 -t 6m --reset-stats --only-summary
 ```
 
-The company is closed on weekends, so nobody is late and the boards are empty then. Run both on a working day.
+The company is closed on weekends, so nobody is late and the boards are empty then. Run both on a working day in Louisville, which in Asia and Australia begins in the evening.
 
 ## How it works
 

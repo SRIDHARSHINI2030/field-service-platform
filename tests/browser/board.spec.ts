@@ -222,4 +222,10 @@ test("the board can be used on a phone", async ({ browser }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
   await page.getByRole("button", { name: "Book", exact: true }).click();
   await expect(page.getByText(/is booked for/)).toBeVisible();
+
+  // On a tablet the name and the button go to the second line together.
+  await page.setViewportSize({ width: 860, height: 740 });
+  const [name, button] = await Promise.all([page.getByRole("link", { name: "Dispatcher A2" }), page.getByRole("button", { name: "Sign out" })].map((item) => item.boundingBox()));
+  expect(Math.abs(name!.y - button!.y)).toBeLessThan(button!.height);
+  expect(button!.x).toBeGreaterThan(name!.x);
 });
