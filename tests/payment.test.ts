@@ -1,6 +1,7 @@
 // A message about a payment can come twice, late or out of order. The result is always the same.
 
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
+import { isTestKey } from "../src/server/cards.ts";
 import { as, newDatabase } from "./fixture.ts";
 import { jobs } from "./jobs.ts";
 import { together } from "./race.ts";
@@ -145,6 +146,11 @@ test("the office cancels an invoice while the payment for it comes in", async ()
   expect(count.canceled).toBeGreaterThan(0);
   report("payment", `Office cancels the invoice while it is paid, ${ROUNDS} rounds: paid ${count.paid}, canceled and the payment shown to the office ${count.canceled}, payment lost 0`);
 }, 60_000);
+
+test("only a test key is accepted", () => {
+  expect(["sk_test_1", "rk_test_1", "rkcs_test_1"].filter(isTestKey)).toHaveLength(3);
+  expect(["sk_live_1", "rk_live_1", "rkcs_live_1", "sk_live_test_1", "test_1", ""].filter(isTestKey)).toEqual([]);
+});
 
 test("a wrong amount or a second payment never settles an invoice quietly", async () => {
   const { id, name } = await sentInvoice();

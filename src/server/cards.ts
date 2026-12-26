@@ -8,13 +8,16 @@ type Work = <T>(run: (db: Database) => Promise<T>) => Promise<T>;
 
 const SMALLEST = 50; // The card company takes no payment under 50 cents.
 
+/** Test keys come as sk_test_, rk_test_ and, for a temporary sandbox, rkcs_test_. */
+export const isTestKey = (key: string) => /^[a-z]+_test_/.test(key);
+
 let client: Stripe | undefined;
 
 /** The card company. STRIPE_ADDRESS leads to the stand-in on this computer instead, for work and tests. */
 function company() {
   const { STRIPE_KEY = "", STRIPE_ADDRESS } = process.env;
   if (!STRIPE_KEY) throw new Refused(503, "Card payment is not set up yet. Please call us to pay.");
-  if (!/^[sr]k_test_/.test(STRIPE_KEY)) throw new Error("STRIPE_KEY is not a test key. This project must never move real money.");
+  if (!isTestKey(STRIPE_KEY)) throw new Error("STRIPE_KEY is not a test key. This project must never move real money.");
   const other = STRIPE_ADDRESS ? new URL(STRIPE_ADDRESS) : null;
   client ??= new Stripe(STRIPE_KEY, {
     timeout: 10_000,
