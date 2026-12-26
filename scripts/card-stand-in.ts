@@ -9,13 +9,13 @@ import { pathToFileURL } from "node:url";
 interface Session {
   id: string; object: "checkout.session"; status: "open" | "complete" | "expired"; payment_status: "paid" | "unpaid"; payment_intent: string | null;
   amount_total: number; currency: string; client_reference_id: string | null; success_url: string; cancel_url: string; url: string | null;
-  created: number; expires_at: number; livemode: false; name: string;
+  created: number; expires_at: number; livemode: false; name: string; onlyCard: boolean;
 }
 interface Options { port: number; key: string; secret: string; website: string }
 
 // Stripe answers 400 for a setting it does not know. So does this, or a mistake would only show there.
 const KNOWN = [
-  "mode", "client_reference_id", "success_url", "cancel_url", "allowed_payment_method_types[0]", "payment_intent_data[description]",
+  "mode", "client_reference_id", "success_url", "cancel_url", "allowed_payment_method_types[0]", "wallet_options[link][display]", "payment_intent_data[description]",
   "line_items[0][quantity]", "line_items[0][price_data][currency]", "line_items[0][price_data][unit_amount]", "line_items[0][price_data][product_data][name]",
 ];
 
@@ -84,6 +84,7 @@ export function startStandIn({ port, key, secret, website }: Options) {
       id, object: "checkout.session", status: "open", payment_status: "unpaid", payment_intent: null, amount_total: amount, currency: form.get("line_items[0][price_data][currency]")!,
       client_reference_id: form.get("client_reference_id"), success_url: form.get("success_url")!, cancel_url: form.get("cancel_url")!, url: `http://127.0.0.1:${port}/pay/${id}`,
       created: seconds(), expires_at: seconds() + 86_400, livemode: false, name: form.get("line_items[0][price_data][product_data][name]")!,
+      onlyCard: form.get("wallet_options[link][display]") === "never",
     };
     sessions.set(id, entry.session);
     json(response, 200, entry.session);
@@ -94,7 +95,7 @@ export function startStandIn({ port, key, secret, website }: Options) {
     const inside = !session ? "<h1>This payment page does not exist</h1>"
       : session.status !== "open" ? `<h1>${session.status === "complete" ? "This is already paid" : "This page has expired"}</h1><p><a href="${escape(session.cancel_url)}">Back to the website</a></p>`
       : `<h1>${escape(session.name)}: ${amount}</h1>${declined ? '<p role="alert"><strong>The test card was declined. Nothing was paid.</strong></p>' : ""}
-         <form method="post"><button name="do" value="pay">Pay ${amount} with a test card</button><button name="do" value="decline">Try a card that is declined</button></form>
+         <form method="post"><button name="do" value="pay">Pay ${amount} with a test card</button><button name="do" value="decline">Try a card that is declined</button></form>${session.onlyCard ? "" : "<p>Also offered: Link, bank, Klarna</p>"}
          <p><a href="${escape(session.cancel_url)}">Go back without paying</a></p>`;
     response.writeHead(session ? 200 : 404, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
       <title>Stand-in for the card company</title><style>body{font:16px/1.5 Arial,sans-serif;max-width:480px;margin:40px auto;padding:0 16px}p.about{padding:12px;border:2px dashed #59626d}button{display:block;width:100%;min-height:44px;margin:0 0 12px;font:inherit}h1{font-size:1.4rem}</style>

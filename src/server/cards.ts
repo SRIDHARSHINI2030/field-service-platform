@@ -70,6 +70,8 @@ export async function openCheckout(work: Work, id: number, origin: string) {
       {
         mode: "payment",
         allowed_payment_method_types: ["card"],
+        // Without this, Stripe also offers its wallet Link, and with it a bank payment and Klarna.
+        wallet_options: { link: { display: "never" } },
         line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: invoice.total, product_data: { name: words } } }],
         client_reference_id: invoice.number,
         payment_intent_data: { description: words },

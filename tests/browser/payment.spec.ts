@@ -43,6 +43,7 @@ const state = async (invoice: number) =>
 const pressPay = async (page: Page) => {
   await page.getByRole("button", { name: /^Pay .* by card$/ }).click();
   await expect(page.getByText("Stand-in for the card company")).toBeVisible();
+  await expect(page.getByText("Also offered")).toHaveCount(0);
 };
 const payHere = (page: Page) => page.getByRole("button", { name: /with a test card$/ }).click();
 
