@@ -1,0 +1,54 @@
+import "server-only";
+import pg from "pg";
+import type { Role } from "./permissions";
+
+// Ids and counts fit into a number. Dates stay text, because a calendar day has no time zone.
+pg.types.setTypeParser(pg.types.builtins.INT8, Number);
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
+export interface Me {
+  id: number;
+  role: Role;
+  name: string;
+  branchId: number | null;
+  customerId: number | null;
+}
+
+export type Database = pg.PoolClient;
+
+// The development server loads this file again after every change. One pool is kept across that.
+const store = globalThis as { fspPool?: pg.Pool };
+
+function pool() {
+  store.fspPool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+  return store.fspPool;
+}
+
+/** For the few things that happen before anyone is signed in. This connection cannot read any table. */
+export const beforeSignIn = <T extends pg.QueryResultRow>(sql: string, values: unknown[]) => pool().query<T>(sql, values);
+
+/**
+ * Runs one transaction as the person this session belongs to. The database works out who that is and
+ * applies their row rules. Gives null if the session is unknown or over.
+ */
+export async function work<T>(sessionKey: string, run: (db: Database, me: Me) => Promise<T>): Promise<T | null> {
+  const db = await pool().connect();
+  let broken: Error | undefined;
+  try {
+    await db.query("begin");
+    const { rows } = await db.query<Me>(
+      `select user_id as id, role, name, branch_id as "branchId", customer_id as "customerId" from app.begin_work($1)`,
+      [sessionKey],
+    );
+    const me = rows[0];
+    const result = me ? await run(db, me) : null;
+    await db.query("commit");
+    return result;
+  } catch (error) {
+    // A connection that cannot even roll back must not go back into the pool.
+    await db.query("rollback").catch((reason) => (broken = reason));
+    throw error;
+  } finally {
+    db.release(broken);
+  }
+}

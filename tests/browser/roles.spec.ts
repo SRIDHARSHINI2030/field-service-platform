@@ -1,0 +1,131 @@
+// Every kind of user on every page and every route.
+
+import { readdirSync, readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, request, test, type APIRequestContext } from "@playwright/test";
+import pg from "pg";
+import { mayUse, PERMISSIONS, type Route, type Who } from "../../src/server/permissions.ts";
+import { report } from "../report.ts";
+import { adminUrl, openAs, password, PHONE } from "./helpers.ts";
+
+const ACCOUNT: Record<Exclude<Who, "visitor">, string> = { owner: "olive.owner", dispatcher: "dispatcher.b2", technician: "technician.a2", customer: "customer.a2" };
+const EVERYONE = ["visitor", ...Object.keys(ACCOUNT)] as Who[];
+const ids: Record<string, number> = {};
+const people = {} as Record<Who, APIRequestContext>;
+
+const signIn = async (baseURL: string, who: Who) => {
+  const person = await request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } });
+  if (who !== "visitor") {
+    expect((await person.post("/api/sign-in", { data: { email: `${ACCOUNT[who]}@example.com`, password } })).ok()).toBe(true);
+  }
+  return person;
+};
+
+test.beforeAll(async ({ baseURL }) => {
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  const find = async (branch: number) =>
+    Number((await admin.query("select b.job_id from booking b join technician t on t.id = b.technician_id where t.name = $1 order by b.job_id limit 1", [`Technician A${branch}`])).rows[0].job_id);
+  ids.own = await find(2);
+  ids.other = await find(3);
+  await admin.end();
+  for (const who of EVERYONE) people[who] = await signIn(baseURL!, who);
+});
+
+/** The pages and routes that really exist, read from the files. */
+function routesInCode() {
+  const found: string[] = [];
+  for (const file of readdirSync("src/app", { recursive: true, encoding: "utf8" }).map((name) => name.replaceAll("\\", "/"))) {
+    const address = `/${file.replace(/\/?(page|route)\.tsx?$/, "")}`;
+    if (/(^|\/)page\.tsx$/.test(file)) found.push(`PAGE ${address}`);
+    if (/(^|\/)route\.ts$/.test(file)) {
+      for (const [, method] of readFileSync(`src/app/${file}`, "utf8").matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/g)) found.push(`${method} ${address}`);
+    }
+  }
+  return found.sort();
+}
+
+test("the permission list names every page and route, and nothing else", () => {
+  expect(routesInCode()).toEqual(Object.keys(PERMISSIONS).sort());
+});
+
+test("five kinds of user on every page and route", async ({ baseURL }) => {
+  let checked = 0;
+  const wrong: string[] = [];
+  for (const route of Object.keys(PERMISSIONS) as Route[]) {
+    const [method, address] = route.split(" ") as [string, string];
+    for (const who of EVERYONE) {
+      // Signing out ends the session, so it gets one of its own.
+      const person = address === "/api/sign-out" ? await signIn(baseURL!, who) : people[who];
+      const url = address.replace("[id]", String(ids.own));
+      const answer = method === "POST" ? await person.post(url, { data: {} }) : await person.get(url, { maxRedirects: 0 });
+      const status = answer.status();
+      const allowed = mayUse(who, route);
+      const toSignIn = status === 307 && answer.headers().location === "/sign-in";
+      let ok: boolean;
+      if (address === "/") ok = status === 307 && toSignIn === (who === "visitor");
+      else if (address === "/sign-in") ok = who === "visitor" ? status === 200 : status === 307;
+      else if (method === "PAGE") ok = allowed ? status === 200 : who === "visitor" ? toSignIn : status === 404;
+      // An allowed request may still be turned down for what is in it, here an empty form.
+      else ok = allowed ? [200, 400, 409].includes(status) : status === (who === "visitor" ? 401 : 403);
+      checked += 1;
+      if (!ok) wrong.push(`${who} ${route}: ${status}`);
+    }
+  }
+  report("browser", `Role and route combinations checked ${checked}, wrong ${wrong.length}`);
+  expect(wrong).toEqual([]);
+});
+
+test("a job of another branch does not exist for them", async () => {
+  expect((await people.dispatcher.get(`/jobs/${ids.other}`)).status()).toBe(404);
+  expect((await people.technician.get(`/day/${ids.other}`)).status()).toBe(404);
+  expect((await people.technician.post(`/api/jobs/${ids.other}/start`, { data: {} })).status()).toBe(409);
+  expect((await people.dispatcher.get("/api/board?branch=3")).status()).toBe(404);
+  expect((await people.owner.get("/api/board?branch=3")).status()).toBe(200);
+  const booking = { jobId: ids.other, technicianId: 1, day: "2031-01-01", time: "10:00" };
+  expect((await people.dispatcher.post("/api/bookings", { data: booking })).status()).toBe(404);
+});
+
+test("a request from another website is refused", async () => {
+  const answer = await people.customer.post("/api/visits", { data: {}, headers: { Origin: "https://example.org" } });
+  expect(answer.status()).toBe(403);
+});
+
+test("bad addresses and bad input get a clear answer, never a crash", async () => {
+  for (const address of ["/jobs/abc", "/jobs/0", "/jobs/99999999999999999999", "/jobs/1%27--"]) {
+    expect((await people.dispatcher.get(address)).status(), address).toBe(404);
+  }
+  expect((await people.dispatcher.get("/board?day=2026-02-31&branch=-1")).status()).toBe(200);
+  expect((await people.dispatcher.get("/api/board?day=tomorrow")).status()).toBe(400);
+  const text = await people.customer.post("/api/visits", { data: "not a form", headers: { "Content-Type": "application/json" } });
+  expect(text.status()).toBe(400);
+  const long = { kindId: 1, details: "x".repeat(1001), wantedOn: "2031-01-01", wantedPart: "any", requestKey: crypto.randomUUID() };
+  expect(await (await people.customer.post("/api/visits", { data: long })).json()).toMatchObject({ fields: { details: ["Please keep it under 1,000 characters."] } });
+  expect((await people.customer.post("/api/visits", { data: { ...long, details: "", wantedOn: "2020-01-01" } })).status()).toBe(400);
+  expect((await people.customer.post("/api/visits", { data: { ...long, details: "", kindId: 9 } })).status()).toBe(400);
+});
+
+test("no page has an accessibility fault that a machine can find", async ({ browser }) => {
+  let pages = 0;
+  const found: string[] = [];
+  const check = async (page: Awaited<ReturnType<typeof openAs>>, address: string) => {
+    await page.goto(address);
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    pages += 1;
+    found.push(...violations.map((fault) => `${address}: ${fault.id}, ${fault.nodes[0]?.html}`));
+  };
+  const visitor = await (await browser.newContext({ viewport: PHONE })).newPage();
+  await check(visitor, "/sign-in");
+  const office = await openAs(browser, ACCOUNT.dispatcher);
+  await check(office, "/board");
+  await check(office, `/jobs/${ids.own}`);
+  await check(office, "/nowhere");
+  const technician = await openAs(browser, ACCOUNT.technician, PHONE);
+  await check(technician, "/day");
+  await check(technician, `/day/${ids.own}`);
+  const customer = await openAs(browser, ACCOUNT.customer, PHONE);
+  await check(customer, "/visits");
+  await check(customer, "/visits/new");
+  report("browser", `Accessibility faults found by the automatic check on ${pages} pages: ${found.length}`);
+  expect(found).toEqual([]);
+});
