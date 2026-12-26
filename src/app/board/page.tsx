@@ -12,6 +12,7 @@ export const metadata: Metadata = { title: "Board" };
 const search = z.object({
   day: z.iso.date().optional().catch(undefined),
   branch: z.coerce.number().int().positive().max(32767).optional().catch(undefined),
+  job: z.coerce.number().int().positive().optional().catch(undefined),
 });
 
 export default async function BoardPage({ searchParams }: PageProps<"/board">) {
@@ -43,7 +44,7 @@ export default async function BoardPage({ searchParams }: PageProps<"/board">) {
             ))}
           </nav>
         )}
-        <Board key={`${board.branch.id} ${board.day}`} first={board} canBook={me.role === "dispatcher"} />
+        <Board key={`${board.branch.id} ${board.day} ${wanted.job}`} first={board} canChange={me.role === "dispatcher"} firstJob={wanted.job ?? null} />
       </main>
     </>
   );

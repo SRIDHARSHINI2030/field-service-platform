@@ -35,7 +35,7 @@ test("request, booking, work and draft invoice", async ({ browser }) => {
   await office.getByLabel("Start").selectOption({ label: "2:00 PM" });
   await office.getByRole("button", { name: "Book", exact: true }).click();
   await expect(office.getByText(/is booked for Technician C1/)).toBeVisible();
-  await expect(office.getByRole("link", { name: /Water leak Customer A1\s*, 2:00 PM to 3:30 PM, booked/ })).toBeVisible();
+  await expect(office.getByRole("button", { name: /Water leak Customer A1\s*, 2:00 PM to 3:30 PM, booked/ })).toBeVisible();
   await expect(elsewhere.getByText("Puddle under the unit")).toHaveCount(0);
 
   await customer.reload();
@@ -56,7 +56,8 @@ test("request, booking, work and draft invoice", async ({ browser }) => {
   await technician.getByRole("button", { name: "Finish job" }).click();
   await expect(technician.getByText("The office has the draft invoice.")).toBeVisible();
 
-  await office.getByRole("link", { name: /Water leak Customer A1\s*, 2:00 PM/ }).click();
+  await office.getByRole("button", { name: /Water leak Customer A1\s*, 2:00 PM/ }).click();
+  await office.getByRole("link", { name: "Open job" }).click();
   const invoice = office.getByRole("region", { name: /Invoice L-\d+, draft/ });
   // 95 min at 110.00 = 174.17, pump 98.00, sum 272.17, 6 % = 16.33
   for (const amount of ["$174.17", "$98.00", "$272.17", "$16.33", "$288.50"]) {

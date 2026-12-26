@@ -28,6 +28,8 @@ test.beforeAll(async ({ baseURL }) => {
     Number((await admin.query("select b.job_id from booking b join technician t on t.id = b.technician_id where t.name = $1 order by b.job_id limit 1", [`Technician A${branch}`])).rows[0].job_id);
   ids.own = await find(2);
   ids.other = await find(3);
+  // The requests below really cancel this one, so it is not the job that other tests look at.
+  ids.spare = Number((await admin.query("select id from job where branch_id = 2 and status = 'requested' order by id limit 1")).rows[0].id);
   await admin.end();
   for (const who of EVERYONE) people[who] = await signIn(baseURL!, who);
 });
@@ -57,7 +59,7 @@ test("five kinds of user on every page and route", async ({ baseURL }) => {
     for (const who of EVERYONE) {
       // Signing out ends the session, so it gets one of its own.
       const person = address === "/api/sign-out" ? await signIn(baseURL!, who) : people[who];
-      const url = address.replace("[id]", String(ids.own));
+      const url = address.replace("[id]", String(method === "POST" ? ids.spare : ids.own));
       const answer = method === "POST" ? await person.post(url, { data: {} }) : await person.get(url, { maxRedirects: 0 });
       const status = answer.status();
       const allowed = mayUse(who, route);
@@ -80,6 +82,13 @@ test("a job of another branch does not exist for them", async () => {
   expect((await people.dispatcher.get(`/jobs/${ids.other}`)).status()).toBe(404);
   expect((await people.technician.get(`/day/${ids.other}`)).status()).toBe(404);
   expect((await people.technician.post(`/api/jobs/${ids.other}/start`, { data: {} })).status()).toBe(409);
+  for (const step of ["take-back", "cancel", "reopen"]) {
+    expect((await people.dispatcher.post(`/api/jobs/${ids.other}/${step}`, { data: {} })).status(), step).toBe(409);
+  }
+  const move = { technicianId: 1, day: "2031-01-01", time: "10:00", version: 1 };
+  expect((await people.dispatcher.post(`/api/jobs/${ids.other}/move`, { data: move })).status()).toBe(404);
+  expect(await (await people.dispatcher.get("/search?q=Customer")).text()).not.toContain("Customer A3");
+  expect(await (await people.owner.get("/search?q=Customer")).text()).toContain("Customer A3");
   expect((await people.dispatcher.get("/api/board?branch=3")).status()).toBe(404);
   expect((await people.owner.get("/api/board?branch=3")).status()).toBe(200);
   const booking = { jobId: ids.other, technicianId: 1, day: "2031-01-01", time: "10:00" };
@@ -119,7 +128,10 @@ test("no page has an accessibility fault that a machine can find", async ({ brow
   const office = await openAs(browser, ACCOUNT.dispatcher);
   await check(office, "/board");
   await check(office, `/jobs/${ids.own}`);
+  await check(office, "/search?q=Customer");
   await check(office, "/nowhere");
+  const owner = await openAs(browser, ACCOUNT.owner);
+  await check(owner, "/loans");
   const technician = await openAs(browser, ACCOUNT.technician, PHONE);
   await check(technician, "/day");
   await check(technician, `/day/${ids.own}`);

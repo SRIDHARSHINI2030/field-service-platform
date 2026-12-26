@@ -148,6 +148,11 @@ class Company:
                 customers.append(self.add("customer", branch, user, person, f"502 555 01{self.rng.randint(0, 99):02}", street, city))
             self.staff[branch] = (dispatchers, technicians, customers)
 
+    def add_loans(self):
+        """Ravi Menon helps out in Louisville for three days, and someone from Evansville goes next week."""
+        self.add("loan", self.staff[2][1][0][0], 2, 1, self.today, self.today + timedelta(days=2))
+        self.add("loan", self.staff[4][1][0][0], 4, 5, self.today + timedelta(days=7), self.today + timedelta(days=9))
+
     def plan_day(self, day, share=1.0):
         """Gives (branch, technician, start, kind) for one working day of the whole company."""
         weights, per_day = season(day)
@@ -226,6 +231,7 @@ COLUMNS = {
     "app_user": "branch_id, role, name, email, password_hash",
     "technician": "branch_id, user_id, name",
     "customer": "branch_id, user_id, name, phone, street, city",
+    "loan": "technician_id, home_branch_id, to_branch_id, first_day, last_day",
     "job": "branch_id, customer_id, kind_id, status, urgent, details, wanted_on, wanted_part, planned_minutes, requested_at, started_at, finished_at, worked_minutes, work_notes",
     "booking": "branch_id, job_id, technician_id, state, starts_at, ends_at, free_at",
     "job_part": "branch_id, job_id, part_id, name, quantity, price_cents",
@@ -289,6 +295,7 @@ def main():
                 for job in list(company.plan_day(day, share)):
                     company.add_job(day, *job, finished=False)
         company.add_waiting()
+        company.add_loans()
 
         for table, what in (("job", "job"), ("invoice", "invoice")):
             for branch, last in give_numbers(company, table).items():

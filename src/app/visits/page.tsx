@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
+import { KeepFresh } from "@/components/keep-fresh";
 import { showDay, showTime } from "@/lib/show";
 import { forPage } from "@/server/page";
 
@@ -31,6 +32,7 @@ export default async function VisitsPage() {
   return (
     <>
       <Header me={me} />
+      <KeepFresh />
       <main className="narrow">
         <div className="top">
           <h1>My visits</h1>
