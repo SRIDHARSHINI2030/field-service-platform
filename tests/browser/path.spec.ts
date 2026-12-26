@@ -106,3 +106,27 @@ test("the website goes on after the database has cut every connection", async ({
   await expect(office.getByRole("heading", { name: /^To book/ })).toBeVisible();
   report("browser", `Database cut ${rows[0].cut} connections under the running website: the next page loaded`);
 });
+
+test("a connection that is cut in the middle of a save: nothing is saved, the person is told, and the next try works", async ({ browser, baseURL }) => {
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  await admin.query("grant fsp_web to fsp_admin");
+  const customer = await openAs(browser, "customer.b5", PHONE);
+  const ask = (key: string) => customer.context().request.post("/api/visits", {
+    data: { kindId: 1, details: "Cut off", wantedOn: "2031-01-01", wantedPart: "any", requestKey: key }, headers: { Origin: baseURL! },
+  });
+  const saved = async () => (await admin.query("select count(*)::int as n from job where details = 'Cut off'")).rows[0].n as number;
+  // Somebody holds the counter of the branch, so the save has to wait, and is cut off while it does.
+  await admin.query("begin");
+  await admin.query("select from branch_counter where branch_id = 5 for update");
+  const answer = ask(crypto.randomUUID());
+  await expect.poll(async () => (await admin.query("select count(pg_terminate_backend(pid))::int as cut from pg_stat_activity where usename = 'fsp_web' and wait_event_type = 'Lock'")).rows[0].cut).toBeGreaterThan(0);
+  expect((await answer).status()).toBe(500);
+  expect((await (await answer).json()).message).toBe("Something went wrong on our side. Nothing was saved.");
+  await admin.query("rollback");
+  expect(await saved()).toBe(0);
+  expect((await ask(crypto.randomUUID())).status()).toBe(200);
+  expect(await saved()).toBe(1);
+  await admin.end();
+  report("browser", "Connection cut in the middle of a save: nothing saved, the person was told, the next try worked");
+});

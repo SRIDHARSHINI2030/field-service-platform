@@ -114,16 +114,16 @@ test("a phone call: new customer, new job, and an online account later", async (
 });
 
 test("a customer without an online account: quote accepted on the phone, invoice paid by check", async ({ browser }) => {
-  const office = await openAs(browser, "dispatcher.a3");
+  const office = await openAs(browser, "dispatcher.a4");
   // Customer B has a booked job with a draft quote, and a finished one with a draft invoice.
-  await office.goto("/search?q=Customer B3");
+  await office.goto("/search?q=Customer B4");
   await office.getByRole("row", { name: /Booked/ }).first().getByRole("link").click();
   await office.getByRole("button", { name: "Send to customer" }).click();
   await office.getByRole("button", { name: "Accepted on the phone" }).click();
   await expect(office.getByText(/Quote 1, \$[\d,.]+, on the phone/)).toBeVisible();
   await expect(office.getByRole("button", { name: "Accepted on the phone" })).toHaveCount(0);
 
-  await office.goto("/search?q=Customer B3");
+  await office.goto("/search?q=Customer B4");
   await office.getByRole("row", { name: /Finished/ }).first().getByRole("link").click();
   await office.getByRole("button", { name: "Send to customer" }).click();
   await office.getByRole("button", { name: "Paid without a card" }).click();

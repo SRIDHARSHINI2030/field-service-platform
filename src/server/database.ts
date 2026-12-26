@@ -41,6 +41,10 @@ export const withoutPerson = <T extends pg.QueryResultRow>(sql: string, values: 
 export async function work<T>(sessionKey: string, run: (db: Database, me: Me) => Promise<T>): Promise<T | null> {
   const db = await pool().connect();
   let broken: Error | undefined;
+  // If the connection is cut in the middle of the work, the query that waits gets the error. The same news
+  // also comes as an event, which would stop the whole server if nobody listened.
+  const cut = (error: Error) => (broken = error);
+  db.on("error", cut);
   try {
     await db.query("begin");
     const { rows } = await db.query<Me>(
@@ -56,6 +60,7 @@ export async function work<T>(sessionKey: string, run: (db: Database, me: Me) =>
     await db.query("rollback").catch((reason) => (broken = reason));
     throw error;
   } finally {
+    db.off("error", cut);
     db.release(broken);
   }
 }
