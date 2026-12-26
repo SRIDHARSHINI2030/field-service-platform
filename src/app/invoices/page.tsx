@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Header } from "@/components/header";
 import { StepButton } from "@/components/step-button";
 import { showDate, showMoney } from "@/lib/show";
-import { forPage } from "@/server/page";
+import { forPage, toId } from "@/server/page";
 import styles from "./invoices.module.css";
 
 export const metadata: Metadata = { title: "Invoices" };
@@ -18,7 +18,8 @@ type List = keyof typeof LISTS;
 interface Row { id: number; number: string; jobId: number; job: string; customer: string; day: string; late: boolean; total: number; edits: number }
 
 export default async function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
-  const given = (await searchParams).list;
+  const { list: given, branch: only } = await searchParams;
+  const branchId = typeof only === "string" ? toId(only) : null;
   const list: List = typeof given === "string" && Object.hasOwn(LISTS, given) ? (given as List) : "draft";
   const { name, day, order, at, first } = LISTS[list];
 
@@ -30,21 +31,22 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
                 i.status = 'sent' and i.due_on < (now() at time zone b.time_zone)::date as late, i.total_cents as total, i.edits
          from invoice i join job j on j.id = i.job_id join job_kind k on k.id = j.kind_id join customer c on c.id = i.customer_id
          where i.branch_id = b.id and i.status = $1 order by ${order} limit ${MOST}
-       ) x order by x.day ${list === "paid" ? "desc" : ""}, x.id limit ${MOST}`, [list]);
-    const all = await db.query<{ n: number; total: number }>("select count(*) as n, coalesce(sum(total_cents), 0)::bigint as total from invoice where status = $1", [list === "paid" ? "sent" : list]);
+       ) x where b.id = coalesce($2, b.id) order by x.day ${list === "paid" ? "desc" : ""}, x.id limit ${MOST}`, [list, branchId]);
+    const all = await db.query<{ n: number; total: number }>("select count(*) as n, coalesce(sum(total_cents), 0)::bigint as total from invoice where status = $1 and branch_id = coalesce($2, branch_id)", [list === "paid" ? "sent" : list, branchId]);
+    const branch = await db.query<{ name: string }>("select name from branch where id = $1", [branchId]);
     const check = await db.query<{ jobId: number; problem: string }>(`select i.job_id as "jobId", p.problem from payment p join invoice i on i.id = p.invoice_id where p.problem <> '' order by p.id desc limit 20`);
-    return { rows, all: all.rows[0]!, check: check.rows };
+    return { rows, all: all.rows[0]!, check: check.rows, branch: branch.rows[0]?.name };
   });
-  const { rows, all, check } = data;
+  const { rows, all, check, branch } = data;
 
   return (
     <>
       <Header me={me} />
       <main style={{ maxWidth: 960 }}>
-        <h1>Invoices</h1>
+        <h1>Invoices{branch && `, ${branch}`}</h1>
         <nav aria-label="Lists of invoices" className="chips" style={{ margin: "12px 0 16px" }}>
           {(Object.keys(LISTS) as List[]).map((key) => (
-            <Link key={key} href={`/invoices?list=${key}`} className={`button${key === list ? "" : " second"}`} aria-current={key === list ? "page" : undefined}>{LISTS[key].name}</Link>
+            <Link key={key} href={`/invoices?list=${key}${branch ? `&branch=${branchId}` : ""}`} className={`button${key === list ? "" : " second"}`} aria-current={key === list ? "page" : undefined}>{LISTS[key].name}</Link>
           ))}
         </nav>
         {check.map(({ jobId, problem }, i) => <p key={i} className="notice"><strong>A payment needs a look.</strong> {problem}. <Link href={`/jobs/${jobId}`}>Open job</Link></p>)}

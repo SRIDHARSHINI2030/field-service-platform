@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   "PAGE /board": ["owner", "dispatcher"],
   "PAGE /jobs/[id]": ["owner", "dispatcher"],
   "PAGE /search": ["owner", "dispatcher"],
+  "PAGE /overview": ["owner"],
   "PAGE /loans": ["owner"],
   "PAGE /day": ["technician"],
   "PAGE /day/[id]": ["technician"],
@@ -55,4 +56,4 @@ export type Action = Exclude<Route, Page>;
 
 export const mayUse = (who: Who, route: Route) => (PERMISSIONS[route] as readonly Who[]).includes(who);
 
-export const HOME: Record<Role, string> = { owner: "/board", dispatcher: "/board", technician: "/day", customer: "/visits" };
+export const HOME: Record<Role, string> = { owner: "/overview", dispatcher: "/board", technician: "/day", customer: "/visits" };

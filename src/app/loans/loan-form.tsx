@@ -75,21 +75,3 @@ export function LoanForm({ branches, technicians }: Props) {
     </form>
   );
 }
-
-export function EndLoan({ id, begun, technician }: { id: number; begun: boolean; technician: string }) {
-  const router = useRouter();
-  const { busy, problem, send } = useSend();
-  return (
-    <>
-      <button
-        className="second"
-        disabled={busy}
-        aria-label={begun ? `End the loan of ${technician} after today` : `Cancel the loan of ${technician}`}
-        onClick={async () => { if (await send(`/api/loans/${id}/end`)) router.refresh(); }}
-      >
-        {begun ? "End after today" : "Cancel"}
-      </button>
-      {problem && <p className="notice" role="alert" style={{ width: "100%", margin: 0 }}>{problem.message}</p>}
-    </>
-  );
-}

@@ -3,7 +3,8 @@
     python data/generate.py                  250,000 jobs, a little more than four years
     python data/generate.py --jobs 5000      a small set for trying things out
 
-The same --jobs, --today and --seed always give the same data. Names are random combinations, phone
+The same --jobs, --today, --time and --seed always give the same data. --time is the clock in Louisville
+and decides which of today's jobs are done, running or still to come. Names are random combinations, phone
 numbers use the 555-01 range that is kept for fiction, and email addresses use example.com.
 """
 
@@ -25,6 +26,7 @@ import psycopg
 TECHNICIANS = {1: 16, 2: 15, 3: 12, 4: 9, 5: 8}
 KNOWN = {1: ["Marcus Hale", "Dana Whitfield", "Luis Ortega", "Priya Nair", "Owen Baxter"], 2: ["Ravi Menon"]}
 JOBS_PER_CUSTOMER = 6
+HEAD_OFFICE = ZoneInfo("America/Kentucky/Louisville")
 HISTORY_DAYS = 90
 MESSAGE_DAYS = 7
 STEP = 30
@@ -116,8 +118,9 @@ def admin_url():
 
 
 class Company:
-    def __init__(self, db, rng, today):
+    def __init__(self, db, rng, today, time_of_day):
         self.rng, self.today = rng, today
+        self.now = datetime.combine(today, time_of_day, HEAD_OFFICE)
         self.branches = {row[0]: row for row in db.execute(
             "select id, name, time_zone, opens_at, closes_at, travel_minutes, labor_cents_per_hour, tax_rate, payment_days from branch")}
         self.kinds = {row[0]: row for row in db.execute("select id, planned_minutes, urgent from job_kind")}
@@ -191,7 +194,7 @@ class Company:
                     clock += minutes + travel + self.rng.choice((0, 0, STEP))
                     clock += -clock % STEP
 
-    def add_job(self, day, branch, technician, clock, kind, finished):
+    def add_job(self, day, branch, technician, clock, kind):
         rng = self.rng
         dispatchers, _, customers = self.staff[branch]
         minutes, urgent = self.kinds[kind][1:]
@@ -202,17 +205,27 @@ class Company:
         asked_on = min(day - timedelta(days=0 if urgent and clock > 600 else rng.randint(1, 5)), self.today - timedelta(days=1))
         asked = self.at(branch, asked_on, rng.randint(420, 480))
         ends = starts + timedelta(minutes=minutes)
-        worked = max(10, round(minutes * rng.uniform(0.6, 1.3))) if finished else None
-        done = starts + timedelta(minutes=worked) if finished else None
-        note = rng.choice(notes) if finished else None
-        job = self.add("job", branch, customer, kind, "finished" if finished else "booked", urgent, rng.choice(says), day, "morning" if clock < 720 else "afternoon",
-                       minutes, asked, starts if finished else None, done, worked, note)
+        worked = done = note = None
+        # One in twenty of today's jobs has not been started although its time has come.
+        started = starts < self.now and not (day == self.today and rng.random() < 0.05)
+        finished = False
+        if started:
+            worked = max(10, round(minutes * rng.uniform(0.6, 1.3)))
+            done = starts + timedelta(minutes=worked)
+            finished = done < self.now
+            note = rng.choice(notes)
+        if not finished:
+            worked = done = note = None
+        status = "finished" if finished else "started" if started else "booked"
+        job = self.add("job", branch, customer, kind, status, urgent, rng.choice(says), day, "morning" if clock < 720 else "afternoon",
+                       minutes, asked, starts if started else None, done, worked, note)
         self.add("booking", branch, job, technician[0], "active", starts, ends, ends + timedelta(minutes=self.branches[branch][5]))
         self.note(branch, job, asked, "Customer", "requested")
         self.note(branch, job, asked + timedelta(minutes=rng.randint(2, 60)), rng.choice(dispatchers), "booked")
-        agreed = self.add_quote(branch, job, customer, kind, minutes, asked, finished) if rng.random() < QUOTED.get(kind, 0) else None
-        if finished:
+        agreed = self.add_quote(branch, job, customer, kind, minutes, asked, started) if rng.random() < QUOTED.get(kind, 0) else None
+        if started:
             self.note(branch, job, starts, technician[1], "started")
+        if finished:
             self.note(branch, job, done, technician[1], "finished")
             self.add_invoice(day, branch, job, customer, worked, done, part_chances, agreed)
 
@@ -232,7 +245,7 @@ class Company:
         tax = cents(subtotal * tax_rate)
         return full, subtotal, tax, subtotal + tax
 
-    def add_quote(self, branch, job, customer, kind, minutes, asked, finished):
+    def add_quote(self, branch, job, customer, kind, minutes, asked, started):
         """The customer accepts one version. Every sixth time the first one was corrected before."""
         rng, (rate, tax_rate) = self.rng, self.branches[branch][6:8]
         if kind == 9:
@@ -247,7 +260,7 @@ class Company:
         for version, items in enumerate(versions, 1):
             full, *sums = self.add_up(items, tax_rate)
             last = version == len(versions)
-            answered = at + timedelta(minutes=rng.randint(20, 300)) if last and (finished or kind == 9) else None
+            answered = at + timedelta(minutes=rng.randint(20, 300)) if last and (started or kind == 9) else None
             status = "accepted" if answered else "sent" if last else "replaced"
             quote = self.add("quote", branch, job, version, status, at, at, at + timedelta(minutes=rng.randint(3, 19)) if last else None, answered, tax_rate, *sums)
             for position, line in enumerate(full, 1):
@@ -358,6 +371,7 @@ def main():
     options = argparse.ArgumentParser(description="Fills an empty database with made-up work.")
     options.add_argument("--jobs", type=int, default=250_000)
     options.add_argument("--today", type=date.fromisoformat, default=date.today())
+    options.add_argument("--time", type=lambda text: datetime.strptime(text, "%H:%M").time(), default=datetime.now(HEAD_OFFICE).time(), help="clock in Louisville, for example 13:10")
     options.add_argument("--seed", type=int, default=2026)
     given = options.parse_args()
     started = time.perf_counter()
@@ -366,7 +380,7 @@ def main():
         if db.execute("select exists (select from app_user)").fetchone()[0]:
             sys.exit("This database already has data in it. Nothing was changed.")
         password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(9)
-        company = Company(db, random.Random(given.seed), given.today)
+        company = Company(db, random.Random(given.seed), given.today, given.time)
         whole = sum(TECHNICIANS.values())
         company.add_people(hash_password(password), {b: max(20, given.jobs // JOBS_PER_CUSTOMER * n // whole) for b, n in TECHNICIANS.items()})
 
@@ -375,7 +389,7 @@ def main():
             if day.weekday() < 5:
                 for job in list(company.plan_day(day)):
                     if company.ids["job"] < given.jobs:
-                        company.add_job(day, *job, finished=True)
+                        company.add_job(day, *job)
             day -= timedelta(days=1)
         company.add_loans()
         for ahead, share in enumerate((0.8, 0.6, 0.45, 0.3, 0.2, 0.1, 0.1)):
@@ -384,7 +398,7 @@ def main():
                 for branch, technician, clock, kind in list(company.plan_day(day, share)):
                     # The home branch keeps only the first hours of a technician it has lent.
                     if clock < 600 or not company.is_lent(technician[0], day):
-                        company.add_job(day, branch, technician, clock, kind, finished=False)
+                        company.add_job(day, branch, technician, clock, kind)
         company.add_waiting()
 
         for table, what in (("job", "job"), ("invoice", "invoice")):

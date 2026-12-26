@@ -13,6 +13,7 @@ export function Header({ me, search = "" }: { me: Me; search?: string }) {
         <Link className={styles.name} href={HOME[me.role]}>Tamberwick</Link>
         {mayUse(me.role, "PAGE /board") && (
           <nav aria-label="Main" className={styles.links}>
+            {mayUse(me.role, "PAGE /overview") && <Link href="/overview">Overview</Link>}
             <Link href="/board">Board</Link>
             <Link href="/invoices">Invoices</Link>
             <Link href="/messages">Messages</Link>

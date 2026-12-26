@@ -160,6 +160,7 @@ test("no page has an accessibility fault that a machine can find", async ({ brow
   await check(office, "/messages");
   await check(office, "/nowhere");
   const owner = await openAs(browser, ACCOUNT.owner);
+  await check(owner, "/overview");
   await check(owner, "/loans");
   const technician = await openAs(browser, ACCOUNT.technician, PHONE);
   await check(technician, "/day");

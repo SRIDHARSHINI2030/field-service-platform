@@ -3,7 +3,9 @@
 
 const DAY = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const LONG_DAY = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const MONEY = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 /** "2027-01-19" to "Tue, Jan 19" */
 export const showDay = (day: string) => DAY.format(new Date(`${day}T00:00:00Z`));
@@ -18,6 +20,15 @@ export function showTime(time: string) {
 }
 
 export const showMoney = (cents: number) => MONEY.format(cents / 100);
+
+/** Whole dollars, for a quick look. The exact amount always stands somewhere on the same page. */
+export const showDollars = (cents: number) => DOLLARS.format(cents / 100);
+
+/** "2027-01-01" to "January 2027" */
+export const showMonth = (day: string) => MONTH.format(new Date(`${day}T00:00:00Z`));
+
+/** The first day of another month: "2027-01-01" and -1 to "2026-12-01" */
+export const addMonths = (day: string, count: number) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + count, 1)).toISOString().slice(0, 10);
 
 /** 95 to "1 h 35 min" */
 export function showMinutes(minutes: number) {
