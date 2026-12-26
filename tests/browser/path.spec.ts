@@ -116,13 +116,17 @@ test("a connection that is cut in the middle of a save: nothing is saved, the pe
     data: { kindId: 1, details: "Cut off", wantedOn: "2031-01-01", wantedPart: "any", requestKey: key }, headers: { Origin: baseURL! },
   });
   const saved = async () => (await admin.query("select count(*)::int as n from job where details = 'Cut off'")).rows[0].n as number;
-  // Somebody holds the counter of the branch, so the save has to wait, and is cut off while it does.
+  // Somebody holds the counter of the branch, so the save has to wait, and is cut off while it does. That is
+  // done from a second connection: inside a transaction the list of connections stays as it was at first.
+  const second = new pg.Client({ connectionString: adminUrl });
+  await second.connect();
   await admin.query("begin");
   await admin.query("select from branch_counter where branch_id = 5 for update");
   const answer = ask(crypto.randomUUID());
-  await expect.poll(async () => (await admin.query("select count(pg_terminate_backend(pid))::int as cut from pg_stat_activity where usename = 'fsp_web' and wait_event_type = 'Lock'")).rows[0].cut).toBeGreaterThan(0);
+  await expect.poll(async () => (await second.query("select count(pg_terminate_backend(pid))::int as cut from pg_stat_activity where usename = 'fsp_web' and wait_event_type = 'Lock'")).rows[0].cut).toBeGreaterThan(0);
   expect((await answer).status()).toBe(500);
   expect((await (await answer).json()).message).toBe("Something went wrong on our side. Nothing was saved.");
+  await second.end();
   await admin.query("rollback");
   expect(await saved()).toBe(0);
   expect((await ask(crypto.randomUUID())).status()).toBe(200);
