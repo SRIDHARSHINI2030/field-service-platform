@@ -275,7 +275,9 @@ class Company:
         sending = next_working_day(day)
         sent = self.at(branch, sending, rng.randint(480, 600)) if sending < self.today else None
         paid = None
-        if sent and rng.random() < min(0.985, (self.today - day).days / 45):
+        # Most customers pay within the month. After four months nothing is open any more.
+        age = (self.today - day).days
+        if sent and (age > 120 or rng.random() < min(0.985, age / 45)):
             paid = self.at(branch, sending + timedelta(days=rng.randint(0, min(25, (self.today - sending).days - 1))), rng.randint(605, 1200))
         status = "paid" if paid else "sent" if sent else "draft"
         invoice = self.add("invoice", branch, job, customer, status, done, tax_rate, *sums, quote, sent, sending + timedelta(days=self.branches[branch][8]) if sent else None, paid)

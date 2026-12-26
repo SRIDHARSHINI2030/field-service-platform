@@ -6,7 +6,7 @@
 
 .list li {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1.3fr 110px 90px;
+  grid-template-columns: 1.1fr 0.9fr 1.5fr 110px 90px;
   gap: 4px 16px;
   align-items: center;
   min-height: 64px;
