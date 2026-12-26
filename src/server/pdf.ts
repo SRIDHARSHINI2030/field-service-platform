@@ -131,6 +131,7 @@ export function drawPdf(paper: Paper): Promise<Buffer> {
   return done;
 }
 
+const ANSWER = "You can accept or decline this quote online, under My visits.";
 const QUOTE_STATE = { draft: "Draft, not sent yet", sent: "", accepted: "Accepted on", declined: "Declined on", replaced: "Replaced by a newer quote", withdrawn: "No longer valid" };
 
 /** Gives the PDF file of a quote or an invoice that this person can see. */
@@ -146,7 +147,7 @@ export async function sendPdf(work: <T>(run: (db: Database) => Promise<T>) => Pr
     if (table === "quote") {
       const quote = (await quoteById(db, id))!;
       const state = QUOTE_STATE[quote.status] + (quote.status === "accepted" || quote.status === "declined" ? ` ${showDate(quote.answeredOn!)}` : "");
-      return { ...quote, title: `Quote ${quote.version}`, state, from, to, at, facts: [["Job", job], ["Date", showDate(today)]], last: "You can accept or decline this quote online, under My visits." };
+      return { ...quote, title: `Quote ${quote.version}`, state, from, to, at, facts: [["Job", job], ["Date", showDate(today)]], last: { accepted: "We will bill what this quote says.", draft: ANSWER, sent: ANSWER, declined: "", replaced: "", withdrawn: "" }[quote.status] };
     }
     const invoice = (await invoiceById(db, id))!;
     const state = { draft: "Draft, not sent yet", sent: "", paid: `Paid on ${showDate(invoice.paidOn ?? today)}`, void: "Canceled, please do not pay" }[invoice.status];
