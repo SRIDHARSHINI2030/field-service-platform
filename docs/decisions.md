@@ -52,6 +52,8 @@
 
 **A phone call uses the same form as the website.** The dispatcher fills in what the customer would have filled in. Both end in the same function, so a job from the phone and one from the website cannot differ.
 
+**A payment noted by hand can be taken back, a card payment cannot.** Somebody will click on the wrong invoice one day. A card payment is also known to the card company, so it stays whatever the office thinks.
+
 **New rates count from now on.** A draft keeps the tax rate it was made with, and so does everything after it. An accepted quote is billed as it was accepted.
 
 **Money in whole cents, labor by the minute.** Each line is rounded, then the tax is taken on the sum of the lines. The invoice adds up as printed.

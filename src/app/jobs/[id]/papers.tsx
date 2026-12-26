@@ -8,6 +8,7 @@ import { LineEditor, type Prices } from "@/components/line-editor";
 import { StepButton } from "@/components/step-button";
 import { showDate, showDay, showMoney } from "@/lib/show";
 import type { Invoice, Quote } from "@/server/documents";
+import { Received } from "./received";
 
 const pdf = (kind: "quotes" | "invoices", id: number, title = "PDF") => <a className="button second" href={`/api/${kind}/${id}/pdf`} target="_blank">{title}</a>;
 
@@ -64,6 +65,12 @@ export function Quotes({ jobId, quotes, prices, canWrite, open }: { jobId: numbe
             {draft && canWrite && <StepButton to={`/api/quotes/${draft.id}/send`} body={{ seen: draft.edits }}>Send to customer</StepButton>}
             {canWrite && <button className="second" onClick={() => setWriting(true)}>{draft ? "Change" : last ? "Make a new version" : "Make a quote"}</button>}
             {last && pdf("quotes", last.id)}
+            {last?.status === "sent" && canWrite && (
+              <>
+                <StepButton second to={`/api/quotes/${last.id}/phone`} body={{ accept: true }}>Accepted on the phone</StepButton>
+                <StepButton second to={`/api/quotes/${last.id}/phone`} body={{ accept: false }}>Declined on the phone</StepButton>
+              </>
+            )}
             {draft && canWrite && <StepButton second to={`/api/quotes/${draft.id}/drop`} body={{ seen: draft.edits }}>Delete draft</StepButton>}
           </div>
           {last && canWrite && !draft && <p className="quiet" style={{ marginTop: 12 }}>A sent quote cannot be changed. A correction makes a new version, and the customer can only accept the last one.</p>}
@@ -74,16 +81,25 @@ export function Quotes({ jobId, quotes, prices, canWrite, open }: { jobId: numbe
   );
 }
 
-function sayInvoice(invoice: Invoice) {
+function sayInvoice(invoice: Invoice, way?: string) {
   switch (invoice.status) {
     case "draft": return "Only the office can see it";
     case "sent": return `Sent ${showDay(invoice.sentOn!)}, to pay by ${showDate(invoice.dueOn!)}`;
-    case "paid": return `Paid ${showDay(invoice.paidOn!)}`;
+    case "paid": return `Paid ${showDay(invoice.paidOn!)}${way ? `, ${way}` : ""}`;
     case "void": return "Canceled";
   }
 }
 
-export function Invoices({ invoices, prices, canWrite }: { invoices: Invoice[]; prices: Prices; canWrite: boolean }) {
+interface InvoicesProps {
+  invoices: Invoice[];
+  /** How the last one was paid. */
+  way: string | undefined;
+  today: string;
+  prices: Prices;
+  canWrite: boolean;
+}
+
+export function Invoices({ invoices, way, today, prices, canWrite }: InvoicesProps) {
   const [writing, setWriting] = useState(false);
   const [last, ...older] = invoices;
   if (!last) return null;
@@ -95,7 +111,7 @@ export function Invoices({ invoices, prices, canWrite }: { invoices: Invoice[]; 
         <LineEditor to={`/api/invoices/${last.id}/lines`} body={{ seen: last.edits }} start={last.lines} prices={{ ...prices, taxRate: last.taxRate }} done={() => setWriting(false)} />
       ) : (
         <>
-          <p className="quiet">{sayInvoice(last)}</p>
+          <p className="quiet">{sayInvoice(last, way)}</p>
           {last.quoteVersion && (
             <p>
               {last.quoteTotal === last.total ? `As agreed in quote ${last.quoteVersion}.` : <strong>The customer agreed to {showMoney(last.quoteTotal!)} in quote {last.quoteVersion}. This invoice comes to {showMoney(last.total)}.</strong>}
@@ -106,7 +122,9 @@ export function Invoices({ invoices, prices, canWrite }: { invoices: Invoice[]; 
             {last.status === "draft" && canWrite && <StepButton to={`/api/invoices/${last.id}/send`} body={{ seen: last.edits }}>Send to customer</StepButton>}
             {last.status === "draft" && canWrite && <button className="second" onClick={() => setWriting(true)}>Change</button>}
             {pdf("invoices", last.id)}
+            {last.status === "sent" && canWrite && <Received invoice={last.id} today={today} />}
             {last.status === "sent" && canWrite && <StepButton second to={`/api/invoices/${last.id}/replace`}>Cancel and correct</StepButton>}
+            {last.status === "paid" && way && way !== "card" && canWrite && <StepButton second to={`/api/invoices/${last.id}/not-paid`}>Not paid after all</StepButton>}
           </div>
         </>
       )}

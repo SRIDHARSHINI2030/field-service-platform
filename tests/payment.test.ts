@@ -175,3 +175,87 @@ test("only the customer of an open invoice can start a payment, and nobody signe
   await settle([`cs_${name}`, "paid", `pi_${name}`, 11660, null, null]);
   expect(await keep(id, `cs_${name}_again`, 2)).toBe(false);
 });
+
+const by = (who: string, sql: string, values: unknown[]) => as(db.web, office.key(who), (client) => client.query(sql, values));
+const today = async () => (await db.admin.query("select (now() at time zone 'America/Kentucky/Louisville')::date::text as day")).rows[0].day as string;
+
+test("the office writes down a check while the customer pays by card", async () => {
+  const ROUNDS = 200;
+  const count = { check: 0, card: 0 };
+  const day = await today();
+  for (let round = 0; round < ROUNDS; round++) {
+    const { id, name } = await sentInvoice();
+    await keep(id, `cs_${name}`);
+    let said = "";
+    const [, noted] = await together(db.web, [
+      { key: null, act: async (client) => {
+        said = (await client.query("select app.settle_checkout($1, 'paid', $2, 11660, $3, 'checkout.session.completed') as said", [`cs_${name}`, `pi_${name}`, `evt_${name}`])).rows[0].said;
+        return true;
+      } },
+      { key: office.key("dispatcher.a1"), act: async (client) => ((await client.query("select app.receive_payment($1, 'check', $2)", [id, day])), true) },
+    ], round);
+    const { rows } = await db.admin.query("select way, problem from payment where invoice_id = $1 order by way desc", [id]);
+    if (said === "paid") {
+      expect(noted!.code).toBe("FS004");
+      expect(rows).toEqual([{ way: "card", problem: "" }]);
+      count.card += 1;
+    } else {
+      // Paid twice in real life. The second payment is kept, and the office is told to give it back.
+      expect([said, noted!.ok]).toEqual(["to check", true]);
+      expect(rows).toEqual([{ way: "check", problem: "" }, { way: "card", problem: expect.stringMatching(/was already paid$/) }]);
+      count.check += 1;
+    }
+    expect((await result(id)).status).toBe("paid");
+  }
+  expect(Math.min(count.check, count.card)).toBeGreaterThan(0);
+  report("payment", `The office writes down a check while the customer pays by card, ${ROUNDS} rounds: card first ${count.card}, check first and the card payment shown to the office ${count.check}, invoice paid twice without anybody told 0`);
+}, 60_000);
+
+test("a payment without a card: on a possible day, once, and it can be taken back", async () => {
+  const day = await today();
+  const { id } = await sentInvoice();
+  const receive = (how: string, on: string, who = "dispatcher.b1") => by(who, "select app.receive_payment($1, $2, $3)", [id, how, on]);
+  await expect(receive("check", "2099-01-01")).rejects.toMatchObject({ code: "FS007" });
+  await expect(receive("check", "2020-01-01")).rejects.toMatchObject({ code: "FS007" });
+  await expect(receive("gold", day)).rejects.toMatchObject({ code: "23514" });
+  await expect(receive("check", day, "dispatcher.a2")).rejects.toMatchObject({ code: "FS004" });
+  for (const who of ["olive.owner", "technician.a1", "customer.a1"]) await expect(receive("check", day, who)).rejects.toMatchObject({ code: "42501" });
+
+  await receive("cash", day);
+  expect(await result(id)).toMatchObject({ status: "paid", payments: 1, cents: 11660, thanks: 1 });
+  await expect(receive("cash", day)).rejects.toMatchObject({ code: "FS004" });
+  await expect(by("dispatcher.a2", "select app.take_back_payment($1)", [id])).rejects.toMatchObject({ code: "FS004" });
+  await by("dispatcher.b1", "select app.take_back_payment($1)", [id]);
+  expect(await result(id)).toMatchObject({ status: "sent", payments: 0 });
+  await expect(by("dispatcher.b1", "select app.take_back_payment($1)", [id])).rejects.toMatchObject({ code: "FS004" });
+  await receive("bank transfer", day);
+  expect(await result(id)).toMatchObject({ status: "paid", payments: 1 });
+});
+
+test("a card payment cannot be taken back, not even by the owner of the tables", async () => {
+  const { id, name } = await sentInvoice();
+  await keep(id, `cs_${name}`);
+  await settle([`cs_${name}`, "paid", `pi_${name}`, 11660, null, null]);
+  await expect(by("dispatcher.a1", "select app.take_back_payment($1)", [id])).rejects.toMatchObject({ code: "FS004" });
+  await expect(db.admin.query("update invoice set status = 'sent', paid_at = null where id = $1", [id])).rejects.toMatchObject({ code: "FS004" });
+});
+
+test("a quote answered on the phone: by the own branch, once, and the customer gets it in writing", async () => {
+  const job = await office.booked(1);
+  const quote = await office.draftQuote(1, job, [["labor", 60, 11000]]);
+  const answer = (who: string, accept = true) => by(who, "select app.answer_by_phone($1, $2)", [quote, accept]);
+  await expect(answer("dispatcher.a1")).rejects.toMatchObject({ code: "FS004" });
+  await office.sendQuote(1, quote);
+  await expect(answer("dispatcher.a2")).rejects.toMatchObject({ code: "FS004" });
+  await expect(answer("customer.a1")).rejects.toMatchObject({ code: "42501" });
+  const both = await together(db.web, [
+    { key: office.key("customer.a1"), act: async (client) => ((await client.query("select app.answer_quote($1, false)", [quote])), true) },
+    { key: office.key("dispatcher.a1"), act: async (client) => ((await client.query("select app.answer_by_phone($1, true)", [quote])), true) },
+  ], 1);
+  expect(both.filter(({ ok }) => ok)).toHaveLength(1);
+  const other = await office.draftQuote(1, job, [["labor", 90, 11000]]);
+  await office.sendQuote(1, other);
+  await by("dispatcher.b1", "select app.answer_by_phone($1, true)", [other]);
+  const { rows } = await db.admin.query("select e.who, e.note, m.body from job_event e, message m where e.job_id = $1 and m.job_id = $1 and e.what = 'quote accepted' and e.note like 'Quote 2%' and m.subject = 'You accepted quote 2'", [job]);
+  expect(rows).toEqual([{ who: "Dispatcher B1", note: "Quote 2, $174.90, on the phone", body: "You accepted quote 2, $174.90, on the phone. Please call us if this is not right." }]);
+});

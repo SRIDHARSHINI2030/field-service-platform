@@ -93,6 +93,7 @@ The company is closed on weekends, so nobody is late and the boards are empty th
 - `011_overview.sql`: two indexes that let the overview read only this month's invoices and the open jobs.
 - `012_accounts.sql`: sign-in links, the limit on wrong passwords, and who looks after whose account.
 - `013_settings.sql`: tax, prices and parts, and a list of who changed them.
+- `014_by_phone.sql`: what the office writes down for customers without an online account: answers to quotes, checks, cash and bank transfers.
 
 `src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in for people, and both check that list. A test compares it with the files in `src/app`. The third way in is `src/app/api/card-messages`, for the card company. It reads only what carries the right signature.
 
@@ -112,7 +113,7 @@ Set `SECURE_COOKIE=yes` and `PROXIES` in `.env`, serve the website over https be
 - The run against Stripe itself has not been done yet. Everything here was tested with the stand-in.
 - Refunds are made on the card company's website. The office is told when a payment does not fit its invoice.
 - Messages to customers are written to a list and not sent as emails.
-- Payment is by card only. A check or cash cannot be entered.
+- A payment always covers the whole invoice. Payment in parts is not possible.
 - Customers cannot open an account themselves. The branch gives it to them.
 - Sign-in links are shown to the person who makes them, who sends them on. The website sends no email.
 - An email address belongs to one account. A customer with houses in two branches needs two addresses.

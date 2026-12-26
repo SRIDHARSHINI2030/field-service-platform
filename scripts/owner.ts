@@ -30,5 +30,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error('Use it like this: npm run owner -- "Judith Tamber" judith@example.com https://the-address-of-the-website');
     process.exit(1);
   }
-  console.log(`Open this link within seven days and choose a password:\n${await ownerLink(process.env.DATABASE_ADMIN_URL, name, email, website)}`);
+  try {
+    console.log(`Open this link within seven days and choose a password:\n${await ownerLink(process.env.DATABASE_ADMIN_URL, name, email, website)}`);
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
 }

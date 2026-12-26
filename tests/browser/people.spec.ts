@@ -113,6 +113,40 @@ test("a phone call: new customer, new job, and an online account later", async (
   report("browser", "Phone call through the website: new customer, job on the board, online account with a link: passed");
 });
 
+test("a customer without an online account: quote accepted on the phone, invoice paid by check", async ({ browser }) => {
+  const office = await openAs(browser, "dispatcher.a3");
+  // Customer B has a booked job with a draft quote, and a finished one with a draft invoice.
+  await office.goto("/search?q=Customer B3");
+  await office.getByRole("row", { name: /Booked/ }).first().getByRole("link").click();
+  await office.getByRole("button", { name: "Send to customer" }).click();
+  await office.getByRole("button", { name: "Accepted on the phone" }).click();
+  await expect(office.getByText(/Quote 1, \$[\d,.]+, on the phone/)).toBeVisible();
+  await expect(office.getByRole("button", { name: "Accepted on the phone" })).toHaveCount(0);
+
+  await office.goto("/search?q=Customer B3");
+  await office.getByRole("row", { name: /Finished/ }).first().getByRole("link").click();
+  await office.getByRole("button", { name: "Send to customer" }).click();
+  await office.getByRole("button", { name: "Paid without a card" }).click();
+  await office.getByRole("button", { name: "Save payment" }).click();
+  await expect(office.getByText("Choose how it was paid.")).toBeVisible();
+  await office.getByText("Check", { exact: true }).click();
+  await office.getByLabel("On which day did it come in?").fill("2020-01-01");
+  await office.getByRole("button", { name: "Save payment" }).click();
+  await expect(office.getByText("Choose a day between the day it was sent and today.")).toBeVisible();
+  await office.getByLabel("On which day did it come in?").fill(await office.getByLabel("On which day did it come in?").getAttribute("max") ?? "");
+  await office.getByRole("button", { name: "Save payment" }).click();
+  await expect(office.getByText(/^Paid .*, check$/)).toBeVisible();
+  await office.getByRole("button", { name: "Not paid after all" }).click();
+  await expect(office.getByText("Payment taken back, it was a mistake")).toBeVisible();
+  await office.getByRole("button", { name: "Paid without a card" }).click();
+  await office.getByText("Cash", { exact: true }).click();
+  await office.setViewportSize(PHONE);
+  expect(await fits(office)).toBe(true);
+  await office.getByRole("button", { name: "Save payment" }).click();
+  await expect(office.getByText(/^Paid .*, cash$/)).toBeVisible();
+  report("browser", "Customer without an online account: quote accepted on the phone, invoice paid by check, taken back, paid in cash: passed");
+});
+
 test("the owner changes tax, prices and parts, and the changes are written down", async ({ browser }) => {
   const owner = await openAs(browser, "olive.owner");
   await owner.goto("/settings");

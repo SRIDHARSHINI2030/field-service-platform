@@ -35,6 +35,7 @@ The rules are checked on the server for each request, whatever the browser allow
 | Booking | technician who works for the branch that day, inside opening hours, free |
 | Work done | 1 minute to 24 hours, notes up to 4,000 characters, parts from the list, 1 to 999 pieces |
 | Line of a quote or invoice | 1 to 50 lines, amount 1 to 100,000, price 0 to $100,000 |
+| Payment without a card | the whole amount, by check, cash or bank transfer, on a day between sending and today |
 | Sales tax | 0 to 25 %, three digits after the point |
 | Hour of work, drive | up to $1,000, up to 240 minutes |
 | Everything that is sent | 100,000 characters at most, messages from the card company 500,000 |

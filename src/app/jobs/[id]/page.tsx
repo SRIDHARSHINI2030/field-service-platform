@@ -19,7 +19,7 @@ interface Job {
 const STEP: Record<string, string> = {
   requested: "Request came in", booked: "Booked", moved: "Moved", back: "Back in “To book”", started: "Work started", finished: "Work finished", canceled: "Canceled",
   "quote sent": "Quote sent", "quote opened": "Customer opened the quote", "quote accepted": "Customer accepted the quote", "quote declined": "Customer declined the quote",
-  "invoice sent": "Invoice sent", "invoice paid": "Invoice paid", "invoice canceled": "Invoice canceled", "payment to check": "Payment to check",
+  "invoice sent": "Invoice sent", "invoice paid": "Invoice paid", "payment taken back": "Payment taken back, it was a mistake", "invoice canceled": "Invoice canceled", "payment to check": "Payment to check",
 };
 
 export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
@@ -46,15 +46,16 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
       [id],
     );
     const used = await db.query<{ name: string; quantity: number }>("select name, quantity from job_part where job_id = $1 order by id", [id]);
+    const paid = await db.query<{ way: string }>("select p.way from payment p join invoice i on i.id = p.invoice_id where i.job_id = $1 and i.status = 'paid' and p.problem = ''", [id]);
     const trouble = await db.query<{ problem: string }>("select p.problem from payment p join invoice i on i.id = p.invoice_id where i.job_id = $1 and p.problem <> '' order by p.id", [id]);
     const parts = await db.query<{ id: number; name: string; price: number; offered: boolean }>("select id, name, price_cents as price, offered from part order by name");
-    const branch = await db.query<{ laborPrice: number; taxRate: string }>(`select labor_cents_per_hour as "laborPrice", tax_rate as "taxRate" from branch where id = $1`, [job.rows[0].branchId]);
+    const branch = await db.query<{ laborPrice: number; taxRate: string; today: string }>(`select labor_cents_per_hour as "laborPrice", tax_rate as "taxRate", (now() at time zone time_zone)::date as today from branch where id = $1`, [job.rows[0].branchId]);
     return {
       job: job.rows[0], history: history.rows, used: used.rows, trouble: trouble.rows, quotes: await quotesOfJob(db, job.rows[0].id), invoices: await invoicesOfJob(db, job.rows[0].id),
-      prices: { parts: parts.rows, ...branch.rows[0]! },
+      prices: { parts: parts.rows, ...branch.rows[0]! }, today: branch.rows[0]!.today, way: paid.rows[0]?.way,
     };
   });
-  const { job, history, used, trouble, quotes, invoices, prices } = data;
+  const { job, history, used, trouble, quotes, invoices, prices, today, way } = data;
   const canWrite = me.role === "dispatcher";
 
   return (
@@ -89,7 +90,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         )}
 
         {trouble.map(({ problem }, i) => <p key={i} className="notice" role="alert"><strong>A payment needs a look.</strong> {problem}. Give the money back on the card company’s website if it is not owed.</p>)}
-        <Invoices key={`i${invoices[0]?.id}`} invoices={invoices} prices={prices} canWrite={canWrite} />
+        <Invoices key={`i${invoices[0]?.id}`} invoices={invoices} way={way} today={today} prices={prices} canWrite={canWrite} />
         <Quotes key={`q${quotes[0]?.id}`} jobId={job.id} quotes={quotes} prices={prices} canWrite={canWrite} open={["requested", "booked", "started"].includes(job.status)} />
 
         <h2>History</h2>
