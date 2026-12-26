@@ -8,7 +8,7 @@ import { toId } from "./page";
 
 /** An answer the person can do something about. Everything else is a fault and only goes to the log. */
 export class Refused extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409;
+  readonly status: 400 | 401 | 403 | 404 | 409 | 503;
   readonly extra: object;
 
   constructor(status: Refused["status"], message: string, extra: object = {}) {
@@ -21,6 +21,8 @@ export class Refused extends Error {
 interface Call<Input> {
   input: Input;
   id: number;
+  /** The address of this website as the browser sees it, for example https://example.com. */
+  origin: string;
   /** Runs one transaction as the person signed in. */
   work: <T>(run: (db: Database, me: Me) => Promise<T>) => Promise<T>;
 }
@@ -32,7 +34,7 @@ type Context = { params: Promise<{ id?: string }> | undefined };
  * Every route in src/app/api is made with this. In this order it checks where the request comes from,
  * who sends it, whether they may, and what they sent.
  */
-export function action<Schema extends z.ZodType>(route: Action, schema: Schema, run: (call: Call<z.infer<Schema>>) => Promise<object>) {
+export function action<Schema extends z.ZodType>(route: Action, schema: Schema, run: (call: Call<z.infer<Schema>>) => Promise<object | Response>) {
   return async (request: NextRequest, context: Context) => {
     try {
       // A form on another website could send a request with this person's cookie.
@@ -49,23 +51,25 @@ export function action<Schema extends z.ZodType>(route: Action, schema: Schema, 
 
       const params = await context.params;
       const id = params?.id === undefined ? 0 : toId(params.id);
-      if (id === null) throw new Refused(404, "This job was not found.");
+      if (id === null) throw new Refused(404, "This was not found.");
 
       const sent = request.method === "GET" ? Object.fromEntries(request.nextUrl.searchParams) : await request.json().catch(() => null);
       const input = schema.safeParse(sent);
       if (!input.success) {
-        throw new Refused(400, "Please check the marked fields.", { fields: z.flattenError(input.error).fieldErrors });
+        throw new Refused(400, "Please check the marked fields.", { fields: z.flattenError(input.error).fieldErrors, where: input.error.issues[0]!.path });
       }
 
       const answer = await run({
         input: input.data,
         id,
+        origin: origin ?? request.nextUrl.origin,
         work: async (inside) => {
           const result = await work(key ?? "", async (db, person) => ({ value: await inside(db, person) }));
           if (!result) throw new Refused(401, "Please sign in again.");
           return result.value;
         },
       });
+      if (answer instanceof Response) return answer;
       return NextResponse.json(answer, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       if (error instanceof Refused) {

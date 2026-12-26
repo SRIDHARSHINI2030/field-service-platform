@@ -34,6 +34,14 @@ export async function fillDatabase(admin: pg.Client, passwordHash = "none"): Pro
     return rows[0].id as number;
   };
 
+  /** Lets this person call one of the functions that check who is signed in. */
+  const callAs = async (name: string, sql: string, values: unknown[]) => {
+    await admin.query("select set_config('app.session', $1, false)", [keyOf(`${name}@example.com`)]);
+    const { rows } = await admin.query(sql, values);
+    await admin.query("select set_config('app.session', '', false)");
+    return rows;
+  };
+
   await addPerson("owner", null, "Olive Owner");
   for (const branch of BRANCHES) {
     for (const letter of ["A", "B"]) await addPerson("dispatcher", branch, `Dispatcher ${letter}${branch}`);
@@ -63,10 +71,28 @@ export async function fillDatabase(admin: pg.Client, passwordHash = "none"): Pro
            values ($1, $2, $3, date_trunc('day', now()) + $4::integer * interval '1 day', date_trunc('day', now()) + $4::integer * interval '1 day' + interval '2 hours')`,
           [branch, jobId, technicians[i], n - 2],
         );
-        if (n === 1) continue;
+        if (n === 1) {
+          // Both booked jobs have a quote. Customer A has theirs, the one for customer B is still a draft.
+          const quote = await admin.query("insert into quote (branch_id, job_id) values ($1, $2) returning id", [branch, jobId]);
+          const quoteId = quote.rows[0].id;
+          await admin.query(
+            `insert into quote_line (branch_id, quote_id, position, kind, part_id, what, units, price_cents)
+             values ($1, $2, 1, 'labor', null, 'Labor', 180, 11000), ($1, $2, 2, 'part', 5, 'Blower motor', 1, 38500)`,
+            [branch, quoteId],
+          );
+          if (letter === "A") await callAs(`dispatcher.a${branch}`, "select app.send_quote($1, 0)", [quoteId]);
+          continue;
+        }
         await admin.query("update job set status = 'started', started_at = now() where id = $1", [jobId]);
         await admin.query("insert into job_part (branch_id, job_id, part_id, quantity) values ($1, $2, 1, 1)", [branch, jobId]);
         await admin.query("update job set status = 'finished', finished_at = now(), worked_minutes = 95, work_notes = 'Cleaned' where id = $1", [jobId]);
+        // Customer A has paid the invoice. The one for customer B waits to be sent.
+        if (letter === "A") {
+          const [bill] = (await admin.query("select id, total_cents from invoice where job_id = $1", [jobId])).rows;
+          await callAs(`dispatcher.a${branch}`, "select app.send_invoice($1, 0)", [bill.id]);
+          await callAs(`customer.a${branch}`, "select app.keep_checkout($1, $2, 1)", [bill.id, `cs_fixture_${branch}`]);
+          await admin.query("select app.settle_checkout($1, 'paid', $2, $3, $4, 'checkout.session.completed')", [`cs_fixture_${branch}`, `pi_fixture_${branch}`, bill.total_cents, `evt_fixture_${branch}`]);
+        }
       }
     }
   }

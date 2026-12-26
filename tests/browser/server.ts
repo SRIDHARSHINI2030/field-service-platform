@@ -7,10 +7,11 @@ import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
+import { startStandIn } from "../../scripts/card-stand-in.ts";
 import { startPostgres } from "../../scripts/local-postgres.ts";
 import { migrate } from "../../scripts/migrate.ts";
 import { fillDatabase } from "../fixture.ts";
-import { adminUrl, password, webUrl } from "./helpers.ts";
+import { adminUrl, password, STAND_IN, webUrl } from "./helpers.ts";
 
 const folder = join(tmpdir(), `fsp-browser-test-${process.pid}`);
 const postgres = await startPostgres(folder, adminUrl, true);
@@ -23,11 +24,12 @@ await admin.connect();
 await fillDatabase(admin, hash);
 await admin.end();
 mkdirSync("test-results/logs", { recursive: true });
-rmSync("test-results/logs/browser.txt", { force: true });
+for (const file of ["browser", "payment-website"]) rmSync(`test-results/logs/${file}.txt`, { force: true });
 
+startStandIn({ port: Number(new URL(STAND_IN).port), key: "sk_test_stand_in", secret: password, website: "http://127.0.0.1:3210" });
 const website = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3210", "-H", "127.0.0.1"], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_URL: webUrl, SECURE_COOKIE: "no" },
+  env: { ...process.env, DATABASE_URL: webUrl, SECURE_COOKIE: "no", STRIPE_ADDRESS: STAND_IN, STRIPE_KEY: "sk_test_stand_in", STRIPE_WEBHOOK_SECRET: password },
 });
 
 process.on("SIGTERM", async () => {

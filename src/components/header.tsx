@@ -11,10 +11,12 @@ export function Header({ me, search = "" }: { me: Me; search?: string }) {
     <header className={styles.bar}>
       <div className={styles.inside}>
         <Link className={styles.name} href={HOME[me.role]}>Tamberwick</Link>
-        {mayUse(me.role, "PAGE /loans") && (
+        {mayUse(me.role, "PAGE /board") && (
           <nav aria-label="Main" className={styles.links}>
             <Link href="/board">Board</Link>
-            <Link href="/loans">Lending</Link>
+            <Link href="/invoices">Invoices</Link>
+            <Link href="/messages">Messages</Link>
+            {mayUse(me.role, "PAGE /loans") && <Link href="/loans">Lending</Link>}
           </nav>
         )}
         {mayUse(me.role, "PAGE /search") && (

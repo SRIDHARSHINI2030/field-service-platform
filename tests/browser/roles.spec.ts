@@ -11,6 +11,7 @@ import { adminUrl, openAs, password, PHONE } from "./helpers.ts";
 const ACCOUNT: Record<Exclude<Who, "visitor">, string> = { owner: "olive.owner", dispatcher: "dispatcher.b2", technician: "technician.a2", customer: "customer.a2" };
 const EVERYONE = ["visitor", ...Object.keys(ACCOUNT)] as Who[];
 const ids: Record<string, number> = {};
+const papers = { own: { quotes: 0, invoices: 0 }, other: { quotes: 0, invoices: 0 } };
 const people = {} as Record<Who, APIRequestContext>;
 
 const signIn = async (baseURL: string, who: Who) => {
@@ -30,6 +31,11 @@ test.beforeAll(async ({ baseURL }) => {
   ids.other = await find(3);
   // The requests below really cancel this one, so it is not the job that other tests look at.
   ids.spare = Number((await admin.query("select id from job where branch_id = 2 and status = 'requested' order by id limit 1")).rows[0].id);
+  // The quote that was sent to customer A of the branch, and the invoice they have paid.
+  for (const [whose, branch] of [["own", 2], ["other", 3]] as const) {
+    papers[whose].quotes = Number((await admin.query("select id from quote where branch_id = $1 and status = 'sent' order by id limit 1", [branch])).rows[0].id);
+    papers[whose].invoices = Number((await admin.query("select id from invoice where branch_id = $1 and status = 'paid' order by id limit 1", [branch])).rows[0].id);
+  }
   await admin.end();
   for (const who of EVERYONE) people[who] = await signIn(baseURL!, who);
 });
@@ -59,7 +65,8 @@ test("five kinds of user on every page and route", async ({ baseURL }) => {
     for (const who of EVERYONE) {
       // Signing out ends the session, so it gets one of its own.
       const person = address === "/api/sign-out" ? await signIn(baseURL!, who) : people[who];
-      const url = address.replace("[id]", String(method === "POST" ? ids.spare : ids.own));
+      const paper = /\/(quotes|invoices)\/\[id\]/.exec(address)?.[1] as "quotes" | "invoices" | undefined;
+      const url = address.replace("[id]", String(paper ? papers.own[paper] : method === "POST" ? ids.spare : ids.own));
       const answer = method === "POST" ? await person.post(url, { data: {} }) : await person.get(url, { maxRedirects: 0 });
       const status = answer.status();
       const allowed = mayUse(who, route);
@@ -68,6 +75,8 @@ test("five kinds of user on every page and route", async ({ baseURL }) => {
       if (address === "/") ok = status === 307 && toSignIn === (who === "visitor");
       else if (address === "/sign-in") ok = who === "visitor" ? status === 200 : status === 307;
       else if (method === "PAGE") ok = allowed ? status === 200 : who === "visitor" ? toSignIn : status === 404;
+      // Nobody gets anything from this one without a signature.
+      else if (address === "/api/card-messages") ok = status === 400;
       // An allowed request may still be turned down for what is in it, here an empty form.
       else ok = allowed ? [200, 400, 409].includes(status) : status === (who === "visitor" ? 401 : 403);
       checked += 1;
@@ -91,6 +100,24 @@ test("a job of another branch does not exist for them", async () => {
   expect(await (await people.owner.get("/search?q=Customer")).text()).toContain("Customer A3");
   expect((await people.dispatcher.get("/api/board?branch=3")).status()).toBe(404);
   expect((await people.owner.get("/api/board?branch=3")).status()).toBe(200);
+  for (const kind of ["quotes", "invoices"] as const) {
+    const [own, other] = [papers.own[kind], papers.other[kind]];
+    for (const who of ["owner", "dispatcher", "customer"] as const) {
+      const file = await people[who].get(`/api/${kind}/${own}/pdf`);
+      expect([file.status(), file.headers()["content-type"], (await file.body()).subarray(0, 5).toString()], `${who} ${kind}`).toEqual([200, "application/pdf", "%PDF-"]);
+      expect((await people[who].get(`/api/${kind}/${other}/pdf`)).status(), `${who} other ${kind}`).toBe(who === "owner" ? 200 : 404);
+    }
+    expect((await people.customer.get(`/${kind}/${other}`)).status()).toBe(404);
+  }
+  const line = { kind: "other", partId: null, what: "Free", units: 1, price: 0 };
+  for (const [who, route, data] of [
+    ["dispatcher", `jobs/${ids.other}/quote`, { seen: null, note: "", lines: [line] }], ["dispatcher", `quotes/${papers.other.quotes}/send`, { seen: 0 }], ["dispatcher", `quotes/${papers.other.quotes}/drop`, { seen: 0 }],
+    ["dispatcher", `invoices/${papers.other.invoices}/lines`, { seen: 0, lines: [line] }], ["dispatcher", `invoices/${papers.other.invoices}/send`, { seen: 0 }], ["dispatcher", `invoices/${papers.other.invoices}/replace`, {}],
+    ["customer", `quotes/${papers.other.quotes}/answer`, { accept: true }],
+  ] as const) {
+    expect((await people[who].post(`/api/${route}`, { data })).status(), route).toBe(409);
+  }
+  expect((await people.customer.post(`/api/invoices/${papers.other.invoices}/pay`, { data: {} })).status()).toBe(404);
   const booking = { jobId: ids.other, technicianId: 1, day: "2031-01-01", time: "10:00" };
   expect((await people.dispatcher.post("/api/bookings", { data: booking })).status()).toBe(404);
 });
@@ -129,6 +156,8 @@ test("no page has an accessibility fault that a machine can find", async ({ brow
   await check(office, "/board");
   await check(office, `/jobs/${ids.own}`);
   await check(office, "/search?q=Customer");
+  await check(office, "/invoices");
+  await check(office, "/messages");
   await check(office, "/nowhere");
   const owner = await openAs(browser, ACCOUNT.owner);
   await check(owner, "/loans");
@@ -138,6 +167,13 @@ test("no page has an accessibility fault that a machine can find", async ({ brow
   const customer = await openAs(browser, ACCOUNT.customer, PHONE);
   await check(customer, "/visits");
   await check(customer, "/visits/new");
+  await check(customer, `/quotes/${papers.own.quotes}`);
+  await check(customer, `/invoices/${papers.own.invoices}`);
+  await office.goto(`/jobs/${ids.own}`);
+  await office.getByRole("button", { name: /Make a quote|Make a new version|Change/ }).click();
+  const editor = await new AxeBuilder({ page: office }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  pages += 1;
+  found.push(...editor.violations.map((fault) => `quote editor: ${fault.id}, ${fault.nodes[0]?.html}`));
   report("browser", `Accessibility faults found by the automatic check on ${pages} pages: ${found.length}`);
   expect(found).toEqual([]);
 });

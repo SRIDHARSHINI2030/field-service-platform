@@ -30,9 +30,11 @@ export default async function TechnicianJobPage({ params }: PageProps<"/day/[id]
     const earlier = await db.query<{ day: string; kind: string; notes: string }>("select finished_on as day, kind, work_notes as notes from app.earlier_work($1)", [id]);
     const parts = await db.query<{ id: number; name: string }>("select id, name from part order by name");
     const used = await db.query<{ name: string; quantity: number }>("select name, quantity from job_part where job_id = $1 order by id", [id]);
-    return { job: job.rows[0], earlier: earlier.rows, parts: parts.rows, used: used.rows };
+    const agreed = await db.query<{ version: number; kind: string; what: string; units: number }>(
+      "select q.version, l.kind, l.what, l.units from quote q join quote_line l on l.quote_id = q.id where q.job_id = $1 order by l.position", [id]);
+    return { job: job.rows[0], earlier: earlier.rows, parts: parts.rows, used: used.rows, agreed: agreed.rows };
   });
-  const { job, earlier, parts, used } = data;
+  const { job, earlier, parts, used, agreed } = data;
 
   return (
     <>
@@ -43,6 +45,15 @@ export default async function TechnicianJobPage({ params }: PageProps<"/day/[id]
         <p className="quiet">J-{job.number}, {showTime(job.starts)} to {showTime(job.ends)}</p>
         <p>{job.customer}<br />{job.street}, {job.city}<br /><a href={`tel:${job.phone.replaceAll(" ", "")}`}>Call {job.phone}</a></p>
         {job.details && <p>“{job.details}”</p>}
+
+        {agreed.length > 0 && (
+          <>
+            <h2>The customer accepted quote {agreed[0]!.version}</h2>
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {agreed.map((line, i) => <li key={i}>{line.what}, {line.kind === "labor" ? showMinutes(line.units) : line.units}</li>)}
+            </ul>
+          </>
+        )}
 
         {earlier.length > 0 && (
           <>

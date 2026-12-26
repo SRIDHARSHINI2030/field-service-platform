@@ -3,19 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-const EVERY_MS = 60_000;
-
-/** Loads the page again once a minute and whenever the phone is taken out again. */
-export function KeepFresh() {
+/** Loads the page again from time to time and whenever the phone is taken out again. */
+export function KeepFresh({ seconds = 60 }: { seconds?: number }) {
   const router = useRouter();
   useEffect(() => {
     const refresh = () => document.visibilityState === "visible" && router.refresh();
-    const timer = setInterval(refresh, EVERY_MS);
+    const timer = setInterval(refresh, seconds * 1000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [router]);
+  }, [router, seconds]);
   return null;
 }

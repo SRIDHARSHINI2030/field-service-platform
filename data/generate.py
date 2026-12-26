@@ -26,6 +26,7 @@ TECHNICIANS = {1: 16, 2: 15, 3: 12, 4: 9, 5: 8}
 KNOWN = {1: ["Marcus Hale", "Dana Whitfield", "Luis Ortega", "Priya Nair", "Owen Baxter"], 2: ["Ravi Menon"]}
 JOBS_PER_CUSTOMER = 6
 HISTORY_DAYS = 90
+MESSAGE_DAYS = 7
 STEP = 30
 
 FIRST = """Aaron Alice Amir Andre Anita Arjun Beth Brian Carla Carlos Chen Claire Dale Darius Denise Diego Donna Elena
@@ -68,6 +69,9 @@ WORK = {
     8: (["Fan does not turn"], ["Replaced the blower motor and measured the current"], [(5, 1.0), (3, 0.5)]),
     9: (["New system, quote accepted"], ["Installed the new system, started it and showed the customer how to use it"], [(7, 0.6)]),
 }
+# What a new system costs without the work. These jobs, and most changes of a blower motor, start with a quote.
+SYSTEMS = [("Gas furnace, 80,000 BTU", 389000), ("Heat pump, 3 ton", 645000), ("Air conditioner, 3 ton", 478000), ("Furnace and air conditioner, 3 ton", 792000)]
+QUOTED = {8: 0.7, 9: 1.0}
 WINTER = {1: 34, 2: 0, 3: 5, 4: 10, 5: 18, 6: 11, 7: 12, 8: 7, 9: 3}
 SUMMER = {1: 0, 2: 34, 3: 12, 4: 9, 5: 16, 6: 10, 7: 11, 8: 5, 9: 3}
 BETWEEN = {1: 6, 2: 6, 3: 6, 4: 11, 5: 38, 6: 11, 7: 14, 8: 4, 9: 4}
@@ -80,6 +84,14 @@ def season(day):
     if day.month in (6, 7, 8):
         return SUMMER, (4, 5, 5)
     return BETWEEN, (3, 4, 4)
+
+
+def money(amount):
+    return f"${amount / 100:,.2f}"
+
+
+def next_working_day(day):
+    return day + timedelta(days={4: 3, 5: 2}.get(day.weekday(), 1))
 
 
 def cents(value):
@@ -107,12 +119,12 @@ class Company:
     def __init__(self, db, rng, today):
         self.rng, self.today = rng, today
         self.branches = {row[0]: row for row in db.execute(
-            "select id, name, time_zone, opens_at, closes_at, travel_minutes, labor_cents_per_hour, tax_rate from branch")}
+            "select id, name, time_zone, opens_at, closes_at, travel_minutes, labor_cents_per_hour, tax_rate, payment_days from branch")}
         self.kinds = {row[0]: row for row in db.execute("select id, planned_minutes, urgent from job_kind")}
         self.parts = {row[0]: row for row in db.execute("select id, name, price_cents from part")}
         self.rows = {name: [] for name in COLUMNS}
         self.ids = dict.fromkeys(COLUMNS, 0)
-        self.zones, self.staff, self.lent = {}, {}, {}
+        self.zones, self.staff, self.lent, self.names = {}, {}, {}, {}
 
     def add(self, table, *values):
         self.ids[table] += 1
@@ -146,6 +158,7 @@ class Company:
                 user = self.add("app_user", branch, "customer", person, f"customer{i + 1}.{at}", password_hash) if i < 2 else None
                 street = f"{self.rng.randint(1, 1999)} {self.rng.choice(STREETS)} {self.rng.choice(WAYS)}"
                 customers.append(self.add("customer", branch, user, person, f"502 555 01{self.rng.randint(0, 99):02}", street, city))
+                self.names[customers[-1]] = person
             self.staff[branch] = (dispatchers, technicians, customers)
 
     def add_loans(self):
@@ -185,7 +198,9 @@ class Company:
         says, notes, part_chances = WORK[kind]
         customer = rng.choice(customers)
         starts = self.at(branch, day, clock)
-        asked = self.at(branch, day - timedelta(days=0 if urgent and clock > 600 else rng.randint(1, 5)), rng.randint(420, 480))
+        # Nobody asks after today, whatever day the visit is on.
+        asked_on = min(day - timedelta(days=0 if urgent and clock > 600 else rng.randint(1, 5)), self.today - timedelta(days=1))
+        asked = self.at(branch, asked_on, rng.randint(420, 480))
         ends = starts + timedelta(minutes=minutes)
         worked = max(10, round(minutes * rng.uniform(0.6, 1.3))) if finished else None
         done = starts + timedelta(minutes=worked) if finished else None
@@ -193,32 +208,88 @@ class Company:
         job = self.add("job", branch, customer, kind, "finished" if finished else "booked", urgent, rng.choice(says), day, "morning" if clock < 720 else "afternoon",
                        minutes, asked, starts if finished else None, done, worked, note)
         self.add("booking", branch, job, technician[0], "active", starts, ends, ends + timedelta(minutes=self.branches[branch][5]))
-        if (self.today - day).days <= HISTORY_DAYS:
-            self.add("job_event", branch, job, asked, "Customer", "requested")
-            self.add("job_event", branch, job, asked + timedelta(minutes=rng.randint(2, 60)), rng.choice(dispatchers), "booked")
-            if finished:
-                self.add("job_event", branch, job, starts, technician[1], "started")
-                self.add("job_event", branch, job, done, technician[1], "finished")
+        self.note(branch, job, asked, "Customer", "requested")
+        self.note(branch, job, asked + timedelta(minutes=rng.randint(2, 60)), rng.choice(dispatchers), "booked")
+        agreed = self.add_quote(branch, job, customer, kind, minutes, asked, finished) if rng.random() < QUOTED.get(kind, 0) else None
         if finished:
-            self.add_invoice(day, branch, job, customer, worked, done, part_chances)
+            self.note(branch, job, starts, technician[1], "started")
+            self.note(branch, job, done, technician[1], "finished")
+            self.add_invoice(day, branch, job, customer, worked, done, part_chances, agreed)
 
-    def add_invoice(self, day, branch, job, customer, worked, done, part_chances):
-        rate, tax_rate = self.branches[branch][6:8]
-        labor = cents(Decimal(worked) * rate / 60)
-        lines = [("Labor", f"{worked // 60} h {worked % 60} min", rate, labor)]
-        for part, chance in part_chances:
-            if self.rng.random() < chance:
-                _, name, price = self.parts[part]
-                quantity = self.rng.choice((1, 1, 1, 2)) if part == 2 else 1
-                self.add("job_part", branch, job, part, name, quantity, price)
-                lines.append((name, str(quantity), price, price * quantity))
-        subtotal = sum(line[3] for line in lines)
+    def note(self, branch, job, at, who, what, words=""):
+        """The history of a job. It is only kept for the last months."""
+        if (self.today - at.date()).days <= HISTORY_DAYS:
+            self.add("job_event", branch, job, at, who, what, words)
+
+    def tell(self, branch, job, at, to, subject, body):
+        if 0 <= (self.today - at.date()).days <= MESSAGE_DAYS:
+            self.add("message", branch, job, at, to, subject, body)
+
+    def add_up(self, lines, tax_rate):
+        """Lines are (kind, part, what, units, price). Gives them with their amounts, and subtotal, tax and total."""
+        full = [(*line, cents(Decimal(line[3]) * line[4] / 60) if line[0] == "labor" else line[3] * line[4]) for line in lines]
+        subtotal = sum(line[5] for line in full)
         tax = cents(subtotal * tax_rate)
-        age = (self.today - day).days
-        status = "draft" if age <= 1 else "paid" if self.rng.random() < min(0.985, age / 45) else "sent"
-        invoice = self.add("invoice", branch, job, customer, status, done, tax_rate, subtotal, tax, subtotal + tax)
-        for position, line in enumerate(lines, 1):
+        return full, subtotal, tax, subtotal + tax
+
+    def add_quote(self, branch, job, customer, kind, minutes, asked, finished):
+        """The customer accepts one version. Every sixth time the first one was corrected before."""
+        rng, (rate, tax_rate) = self.rng, self.branches[branch][6:8]
+        if kind == 9:
+            what, price = rng.choice(SYSTEMS)
+            lines = [("other", None, what, 1, price), ("labor", None, "Labor", minutes, rate), ("part", 7, self.parts[7][1], 1, self.parts[7][2])]
+        else:
+            lines = [("part", 5, self.parts[5][1], 1, self.parts[5][2]), ("labor", None, "Labor", minutes, rate), ("part", 3, self.parts[3][1], 1, self.parts[3][2])]
+        dispatcher, name = rng.choice(self.staff[branch][0]), self.names[customer]
+        at, versions = asked + timedelta(minutes=rng.randint(30, 90)), [lines]
+        if rng.random() < 1 / 6:
+            versions.insert(0, lines[:-1])
+        for version, items in enumerate(versions, 1):
+            full, *sums = self.add_up(items, tax_rate)
+            last = version == len(versions)
+            answered = at + timedelta(minutes=rng.randint(20, 300)) if last and (finished or kind == 9) else None
+            status = "accepted" if answered else "sent" if last else "replaced"
+            quote = self.add("quote", branch, job, version, status, at, at, at + timedelta(minutes=rng.randint(3, 19)) if last else None, answered, tax_rate, *sums)
+            for position, line in enumerate(full, 1):
+                self.add("quote_line", branch, quote, position, *line)
+            self.note(branch, job, at, dispatcher, "quote sent", f"Quote {version}, {money(sums[2])}")
+            self.tell(branch, job, at, name, f"Quote {version}", f"The quote comes to {money(sums[2])} with tax. Please sign in to accept or decline it.")
+            if answered:
+                self.note(branch, job, answered, name, "quote accepted", f"Quote {version}, {money(sums[2])}")
+                self.tell(branch, job, answered, f"Office, {self.branches[branch][1]}", f"Quote {version} accepted", f"{name} has accepted quote {version}, {money(sums[2])}.")
+            at += timedelta(minutes=rng.randint(60, 150))
+        return (quote, lines) if status == "accepted" else None
+
+    def add_invoice(self, day, branch, job, customer, worked, done, part_chances, agreed):
+        rng, (rate, tax_rate) = self.rng, self.branches[branch][6:8]
+        lines = [("labor", None, "Labor", worked, rate)]
+        for part, chance in part_chances:
+            if rng.random() < chance:
+                _, name, price = self.parts[part]
+                quantity = rng.choice((1, 1, 1, 2)) if part == 2 else 1
+                self.add("job_part", branch, job, part, name, quantity, price)
+                lines.append(("part", part, name, quantity, price))
+        quote, lines = agreed or (None, lines)
+        full, *sums = self.add_up(lines, tax_rate)
+
+        sending = next_working_day(day)
+        sent = self.at(branch, sending, rng.randint(480, 600)) if sending < self.today else None
+        paid = None
+        if sent and rng.random() < min(0.985, (self.today - day).days / 45):
+            paid = self.at(branch, sending + timedelta(days=rng.randint(0, min(25, (self.today - sending).days - 1))), rng.randint(605, 1200))
+        status = "paid" if paid else "sent" if sent else "draft"
+        invoice = self.add("invoice", branch, job, customer, status, done, tax_rate, *sums, quote, sent, sending + timedelta(days=self.branches[branch][8]) if sent else None, paid)
+        for position, line in enumerate(full, 1):
             self.add("invoice_line", branch, invoice, position, *line)
+        if sent:
+            self.note(branch, job, sent, rng.choice(self.staff[branch][0]), "invoice sent", money(sums[2]))
+            self.tell(branch, job, sent, self.names[customer], "Your invoice", f"{money(sums[2])} to pay. Please sign in to pay by card.")
+        if paid and (self.today - paid.date()).days <= HISTORY_DAYS:
+            checkout = f"cs_test_made_up_{invoice}"
+            self.rows["checkout"].append((checkout, branch, invoice, 1, sums[2], "paid", paid))
+            self.add("payment", branch, invoice, checkout, f"pi_made_up_{invoice}", sums[2], paid)
+            self.note(branch, job, paid, "System", "invoice paid", f"{money(sums[2])} by card")
+            self.tell(branch, job, paid, self.names[customer], "Thank you for your payment", f"We received {money(sums[2])}.")
 
     def add_waiting(self):
         weights, _ = season(self.today)
@@ -231,7 +302,7 @@ class Company:
                 job = self.add("job", branch, self.rng.choice(customers), kind, "requested", urgent, self.rng.choice(WORK[kind][0]),
                                self.today + timedelta(days=self.rng.randint(0, 4)), self.rng.choice(("morning", "afternoon", "any")),
                                minutes, asked, None, None, None, None)
-                self.add("job_event", branch, job, asked, "Customer", "requested")
+                self.note(branch, job, asked, "Customer", "requested")
 
 
 COLUMNS = {
@@ -242,9 +313,14 @@ COLUMNS = {
     "job": "branch_id, customer_id, kind_id, status, urgent, details, wanted_on, wanted_part, planned_minutes, requested_at, started_at, finished_at, worked_minutes, work_notes",
     "booking": "branch_id, job_id, technician_id, state, starts_at, ends_at, free_at",
     "job_part": "branch_id, job_id, part_id, name, quantity, price_cents",
-    "job_event": "branch_id, job_id, at, who, what",
-    "invoice": "branch_id, job_id, customer_id, status, created_at, tax_rate, subtotal_cents, tax_cents, total_cents",
-    "invoice_line": "branch_id, invoice_id, position, what, quantity, price_cents, amount_cents",
+    "job_event": "branch_id, job_id, at, who, what, note",
+    "quote": "branch_id, job_id, version, status, created_at, sent_at, opened_at, answered_at, tax_rate, subtotal_cents, tax_cents, total_cents",
+    "quote_line": "branch_id, quote_id, position, kind, part_id, what, units, price_cents, amount_cents",
+    "invoice": "branch_id, job_id, customer_id, status, created_at, tax_rate, subtotal_cents, tax_cents, total_cents, quote_id, sent_at, due_on, paid_at",
+    "invoice_line": "branch_id, invoice_id, position, kind, part_id, what, units, price_cents, amount_cents",
+    "checkout": "branch_id, invoice_id, attempt, amount_cents, state, created_at",
+    "payment": "branch_id, invoice_id, checkout_id, reference, amount_cents, received_at",
+    "message": "branch_id, job_id, at, recipient, subject, body",
 }
 NUMBERED = {"job": 9, "invoice": 4}  # place of the date by which the numbers of a branch run
 
@@ -267,10 +343,13 @@ def load(db, company):
         # not a trigger and stays on, so data with an overlap cannot be loaded.
         db.execute(f"alter table {table} disable trigger user")
         with db.cursor().copy(f"copy {table} (id, {columns}) from stdin") as copy:
-            for row in company.rows[table]:
+            # The history and the messages are numbered in the order of time, like in real life.
+            rows = company.rows[table]
+            for row in ((n, *row[1:]) for n, row in enumerate(sorted(rows, key=lambda row: row[3]), 1)) if table in ("job_event", "message") else rows:
                 copy.write_row(row)
         db.execute(f"alter table {table} enable trigger user")
-        db.execute(f"select setval(pg_get_serial_sequence('{table}', 'id'), {company.ids[table]})")
+        if company.ids[table]:
+            db.execute(f"select setval(pg_get_serial_sequence('{table}', 'id'), {company.ids[table]})")
 
 
 def main():

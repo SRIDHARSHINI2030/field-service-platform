@@ -20,6 +20,8 @@ const WITHOUT_BRANCH = ["branch", "job_kind", "loan", "part", "session"];
 // Since technicians can be lent, a trigger checks the branch here. Also tested in lending.test.ts.
 const CHECKED_BY_TRIGGER = ["booking_technician_id_fkey"];
 const NOT_ALLOWED = "42501";
+// A trigger that looks after sent quotes and invoices can say no before the row rule does.
+const REFUSED = [NOT_ALLOWED, "FS004", "FS005"];
 
 let shipped: Database;
 let open: Database;
@@ -56,7 +58,7 @@ async function attempt(db: Database, person: Person, sql: string, values: unknow
     return { refused: false, rows: result.rows, count: result.rowCount ?? 0 };
   } catch (error) {
     const { code } = error as pg.DatabaseError;
-    if (code !== NOT_ALLOWED) throw error;
+    if (!REFUSED.includes(code ?? "")) throw error;
     return { refused: true, rows: [], count: 0 };
   }
 }

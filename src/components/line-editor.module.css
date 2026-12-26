@@ -1,0 +1,49 @@
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px 120px 100px auto;
+  gap: 10px;
+  align-items: end;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.line label {
+  font-size: 0.9rem;
+}
+
+.time {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.amount {
+  min-height: 44px;
+  padding: 10px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 24px;
+  justify-content: end;
+  margin: 16px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .line {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .line > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .amount {
+    text-align: left;
+  }
+}

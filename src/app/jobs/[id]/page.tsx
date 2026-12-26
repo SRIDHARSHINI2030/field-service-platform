@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
-import { showDay, showMinutes, showMoney, showTime } from "@/lib/show";
+import { showDay, showMinutes, showTime } from "@/lib/show";
 import { STATUS } from "@/lib/status";
+import { invoicesOfJob, quotesOfJob } from "@/server/documents";
 import { forPage, toId } from "@/server/page";
+import { Invoices, Quotes } from "./papers";
 import { Reopen } from "./reopen";
 
 export const metadata: Metadata = { title: "Job" };
@@ -13,10 +15,11 @@ interface Job {
   customer: string; phone: string; street: string; city: string;
   technician: string | null; bookedDay: string | null; starts: string | null; ends: string | null;
 }
-interface Invoice { id: number; number: string; status: string; taxRate: string; subtotal: number; tax: number; total: number }
 
 const STEP: Record<string, string> = {
   requested: "Request came in", booked: "Booked", moved: "Moved", back: "Back in “To book”", started: "Work started", finished: "Work finished", canceled: "Canceled",
+  "quote sent": "Quote sent", "quote opened": "Customer opened the quote", "quote accepted": "Customer accepted the quote", "quote declined": "Customer declined the quote",
+  "invoice sent": "Invoice sent", "invoice paid": "Invoice paid", "invoice canceled": "Invoice canceled", "payment to check": "Payment to check",
 };
 
 export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
@@ -42,18 +45,17 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
        from job_event e join branch r on r.id = e.branch_id where e.job_id = $1 order by e.id`,
       [id],
     );
-    const invoice = await db.query<Invoice>(
-      `select i.id, r.code || '-' || i.number as number, i.status, i.tax_rate as "taxRate", i.subtotal_cents as subtotal, i.tax_cents as tax, i.total_cents as total
-       from invoice i join branch r on r.id = i.branch_id where i.job_id = $1`,
-      [id],
-    );
-    const lines = await db.query<{ position: number; what: string; quantity: string; price: number; amount: number }>(
-      "select position, what, quantity, price_cents as price, amount_cents as amount from invoice_line where invoice_id = $1 order by position",
-      [invoice.rows[0]?.id],
-    );
-    return { job: job.rows[0], history: history.rows, invoice: invoice.rows[0], lines: lines.rows };
+    const used = await db.query<{ name: string; quantity: number }>("select name, quantity from job_part where job_id = $1 order by id", [id]);
+    const trouble = await db.query<{ problem: string }>("select p.problem from payment p join invoice i on i.id = p.invoice_id where i.job_id = $1 and p.problem <> '' order by p.id", [id]);
+    const parts = await db.query<{ id: number; name: string; price: number }>("select id, name, price_cents as price from part order by name");
+    const branch = await db.query<{ laborPrice: number; taxRate: string }>(`select labor_cents_per_hour as "laborPrice", tax_rate as "taxRate" from branch where id = $1`, [job.rows[0].branchId]);
+    return {
+      job: job.rows[0], history: history.rows, used: used.rows, trouble: trouble.rows, quotes: await quotesOfJob(db, job.rows[0].id), invoices: await invoicesOfJob(db, job.rows[0].id),
+      prices: { parts: parts.rows, ...branch.rows[0]! },
+    };
   });
-  const { job, history, invoice, lines } = data;
+  const { job, history, used, trouble, quotes, invoices, prices } = data;
+  const canWrite = me.role === "dispatcher";
 
   return (
     <>
@@ -82,35 +84,13 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         {job.workNotes && (
           <>
             <h2>What was done</h2>
-            <p>{job.workNotes}<br /><span className="quiet">{showMinutes(job.workedMinutes!)} of work</span></p>
+            <p>{job.workNotes}<br /><span className="quiet">{showMinutes(job.workedMinutes!)} of work{used.length > 0 && `, parts used: ${used.map((part) => `${part.quantity} x ${part.name}`).join(", ")}`}</span></p>
           </>
         )}
 
-        {invoice && (
-          <section aria-labelledby="invoice">
-            <h2 id="invoice">Invoice {invoice.number}{invoice.status === "draft" && ", draft"}</h2>
-            <table>
-              <thead>
-                <tr><th scope="col">Item</th><th scope="col" className="number">Quantity</th><th scope="col" className="number">Price</th><th scope="col" className="number">Amount</th></tr>
-              </thead>
-              <tbody>
-                {lines.map((line) => (
-                  <tr key={line.position}>
-                    <td>{line.what}</td>
-                    <td className="number">{line.quantity}</td>
-                    <td className="number">{showMoney(line.price)}{line.position === 1 && " / h"}</td>
-                    <td className="number">{showMoney(line.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr><td colSpan={3}>Subtotal</td><td className="number">{showMoney(invoice.subtotal)}</td></tr>
-                <tr><td colSpan={3}>Tax, {(Number(invoice.taxRate) * 100).toFixed(2)} %</td><td className="number">{showMoney(invoice.tax)}</td></tr>
-                <tr><th scope="row" colSpan={3}>Total</th><td className="number"><strong>{showMoney(invoice.total)}</strong></td></tr>
-              </tfoot>
-            </table>
-          </section>
-        )}
+        {trouble.map(({ problem }, i) => <p key={i} className="notice" role="alert"><strong>A payment needs a look.</strong> {problem}. Give the money back on the card company’s website if it is not owed.</p>)}
+        <Invoices key={`i${invoices[0]?.id}`} invoices={invoices} prices={prices} canWrite={canWrite} />
+        <Quotes key={`q${quotes[0]?.id}`} jobId={job.id} quotes={quotes} prices={prices} canWrite={canWrite} open={["requested", "booked", "started"].includes(job.status)} />
 
         <h2>History</h2>
         {history.length === 0 && <p className="quiet">This job is older than the history.</p>}

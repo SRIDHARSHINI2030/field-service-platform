@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { beforeSignIn, work, type Me } from "./database";
+import { withoutPerson, work, type Me } from "./database";
 
 const COOKIE = "fsp_session";
 const HOURS = 12;
@@ -37,13 +37,13 @@ function checkPassword(password: string, stored: string) {
 const NOBODY = `scrypt$131072$8$1$${randomBytes(16).toString("base64")}$${randomBytes(32).toString("base64")}`;
 
 export async function signIn(email: string, password: string) {
-  const { rows } = await beforeSignIn<{ user_id: number; password_hash: string }>("select * from app.find_login($1)", [email]);
+  const { rows } = await withoutPerson<{ user_id: number; password_hash: string }>("select * from app.find_login($1)", [email]);
   const user = rows[0];
   const correct = await checkPassword(password, user?.password_hash ?? NOBODY);
   if (!user || !correct) return false;
 
   const token = randomBytes(32).toString("base64url");
-  await beforeSignIn("select app.open_session($1, $2, $3)", [user.user_id, hash(token), HOURS]);
+  await withoutPerson("select app.open_session($1, $2, $3)", [user.user_id, hash(token), HOURS]);
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -56,6 +56,6 @@ export async function signIn(email: string, password: string) {
 
 export async function signOut() {
   const key = await sessionKey();
-  if (key) await beforeSignIn("select app.close_session($1)", [key]);
+  if (key) await withoutPerson("select app.close_session($1)", [key]);
   (await cookies()).delete(COOKIE);
 }

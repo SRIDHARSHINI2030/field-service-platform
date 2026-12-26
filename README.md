@@ -1,17 +1,18 @@
 # Field service platform
 
-Booking, dispatch and invoicing for a heating and cooling company with five branches. A customer asks for a visit, a dispatcher gives it to a technician, the technician finishes it on a phone, and the office gets a draft invoice.
+Booking, dispatch and invoicing for a heating and cooling company with five branches. A customer asks for a visit, the office sends a quote, a dispatcher gives the job to a technician, the technician finishes it on a phone, and the customer pays the invoice by card.
 
 Self-directed work to a simulated client brief. Tamberwick Heating and Cooling is a made-up company and all data is generated.
 
-Two things are settled in the database and not left to the website's code:
+These things are settled in the database and not left to the website's code:
 
 - The five branches share one database, and no branch can read or change another branch's rows.
 - A technician can never be booked twice for overlapping times, even when two dispatchers save in the same second. This also holds between two branches when a technician is lent, although neither branch can see the other's jobs.
+- A quote or an invoice that was sent never changes, and a payment counts once, however often and in whatever order the card company reports it.
 
 ## State
 
-Two of five milestones are done: one job from request to draft invoice, and the dispatch board with moving, canceling and lending. Quotes, card payment and the owner's dashboard come next.
+Three of five milestones are done: one job from request to draft invoice, the dispatch board with moving, canceling and lending, and quotes, PDF files and card payment in test mode. The owner's dashboard and the load test come next.
 
 ## Run it
 
@@ -22,7 +23,7 @@ npm ci
 copy .env.example .env          (macOS and Linux: cp .env.example .env)
 ```
 
-Change both passwords in `.env`. Then start the database and leave that window open:
+Change both passwords and the signing secret in `.env`. Then start the database and leave that window open:
 
 ```
 npm run db
@@ -38,13 +39,19 @@ npm run build
 npm start
 ```
 
+Card payment needs one more window. It starts a stand-in for the card company, which shows a page with test buttons and takes no card:
+
+```
+npm run card
+```
+
 Open http://localhost:3000. The data script prints the accounts and their password. Leave out `--jobs 5000` to get the full 250,000 jobs.
 
 ## Tests
 
 ```
-npm test                 database rules, simultaneous changes, invoices, time zones
-npm run test:browser     the whole path, the board with mouse and keyboard, lending, every role on every route
+npm test                 database rules, simultaneous changes, quotes, invoices, payments, PDF files, time zones
+npm run test:browser     the whole path, the board with mouse and keyboard, lending, payment, every role on every route
 ```
 
 The browser tests use Chromium from `npx playwright install chromium`, or the browser named in `CHROME_PATH`. Both start a database of their own and delete it afterwards. What they measured is in `test-results/logs`.
@@ -59,8 +66,14 @@ The browser tests use Chromium from `npx playwright install chromium`, or the br
 - `005_life_of_a_job.sql`: numbers, history and the draft invoice, written together with the change that causes them.
 - `007_move_and_cancel.sql`: moving a booking, taking it back, canceling, and what happens when the technician starts at the same moment.
 - `008_lending.sql`: who works for which branch on which day, and what a branch may know about its people's work elsewhere.
+- `009_quotes.sql`: quotes with versions, sending and correcting invoices, and what makes a sent document unchangeable.
+- `010_payments.sql`: what a message from the card company may do, and why it can come twice, late or in the wrong order.
 
-`src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in, and both check that list. A test compares it with the files in `src/app`.
+`src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in for people, and both check that list. A test compares it with the files in `src/app`. The third way in is `src/app/api/card-messages`, for the card company. It reads only what carries the right signature.
+
+`src/server/cards.ts` talks to Stripe through its own library. `scripts/card-stand-in.ts` answers the same calls on this computer, turns down settings that Stripe does not know, and sends the same signed messages. Which of the two is used depends only on `STRIPE_ADDRESS` in `.env`. A key for real money is refused.
+
+`src/server/pdf.ts` draws quotes and invoices. The font is Liberation Sans, which has a license of its own in `assets/fonts`.
 
 The reasons behind the larger choices are in `docs/decisions.md`.
 
@@ -68,6 +81,10 @@ The reasons behind the larger choices are in `docs/decisions.md`.
 
 - The database trusts the website once, at sign-in. After that every request must come with a live session.
 - There is no limit yet on how often someone can try a password.
+- The run against Stripe itself has not been done yet. Everything here was tested with the stand-in.
+- Refunds are made on the card company's website. The office is told when a payment does not fit its invoice.
+- Messages to customers are written to a list and not sent as emails.
+- Payment is by card only. A check or cash cannot be entered.
 - Customers cannot open an account themselves. The branch gives it to them.
 - The board refreshes every 3 seconds. It is not pushed.
 - Fingers scroll the board and do not drag. On a phone or tablet, bookings are made and moved with the form.

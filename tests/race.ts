@@ -11,14 +11,16 @@ export interface Outcome {
 /**
  * Lets several people act at the same moment. All transactions are open before any of them does
  * something, and each one ends as soon as it has its answer. "act" gives false if nothing was changed.
- * Somebody's message always leaves first, so with "round" the people take turns at that.
+ * Somebody's message always leaves first, so with "round" the people take turns at that. The card company
+ * has no key, because it does not sign in.
  */
-export async function together(web: pg.Pool, people: { key: string; act: (db: pg.PoolClient) => Promise<boolean> }[], round = 0): Promise<Outcome[]> {
+export async function together(web: pg.Pool, people: { key: string | null; act: (db: pg.PoolClient) => Promise<boolean> }[], round = 0): Promise<Outcome[]> {
   const clients = await Promise.all(people.map(() => web.connect()));
   try {
     for (const [i, client] of clients.entries()) {
       await client.query("begin");
-      await client.query("select app.begin_work($1)", [people[i]!.key]);
+      const { key } = people[i]!;
+      if (key) await client.query("select app.begin_work($1)", [key]);
     }
     const act = async (i: number): Promise<Outcome> => {
       const client = clients[i]!;

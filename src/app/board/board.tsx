@@ -78,7 +78,7 @@ export function Board({ first, canChange, firstJob }: { first: BoardData; canCha
     setTarget((old) => (booking ? { technicianId: booking.technicianId, day, time: booking.starts } : { ...old, day }));
   }
 
-  async function finish(sent: Promise<boolean>, text: string) {
+  async function finish(sent: Promise<unknown>, text: string) {
     setDone("");
     const saved = await sent;
     await refresh();

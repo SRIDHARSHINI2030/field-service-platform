@@ -16,6 +16,10 @@ export const PERMISSIONS = {
   "PAGE /day/[id]": ["technician"],
   "PAGE /visits": ["customer"],
   "PAGE /visits/new": ["customer"],
+  "PAGE /quotes/[id]": ["customer"],
+  "PAGE /invoices/[id]": ["customer"],
+  "PAGE /invoices": ["owner", "dispatcher"],
+  "PAGE /messages": ["owner", "dispatcher"],
 
   "POST /api/sign-in": ["visitor", "owner", "dispatcher", "technician", "customer"],
   "POST /api/sign-out": ["owner", "dispatcher", "technician", "customer"],
@@ -30,6 +34,19 @@ export const PERMISSIONS = {
   "POST /api/visits": ["customer"],
   "POST /api/jobs/[id]/start": ["technician"],
   "POST /api/jobs/[id]/finish": ["technician"],
+  "POST /api/jobs/[id]/quote": ["dispatcher"],
+  "POST /api/quotes/[id]/send": ["dispatcher"],
+  "POST /api/quotes/[id]/drop": ["dispatcher"],
+  "POST /api/quotes/[id]/open": ["customer"],
+  "POST /api/quotes/[id]/answer": ["customer"],
+  "GET /api/quotes/[id]/pdf": ["owner", "dispatcher", "customer"],
+  "POST /api/invoices/[id]/lines": ["dispatcher"],
+  "POST /api/invoices/[id]/send": ["dispatcher"],
+  "POST /api/invoices/[id]/replace": ["dispatcher"],
+  "POST /api/invoices/[id]/pay": ["customer"],
+  "GET /api/invoices/[id]/pdf": ["owner", "dispatcher", "customer"],
+  // Anyone can call this one, but only a message with the card company's signature is read.
+  "POST /api/card-messages": ["visitor", "owner", "dispatcher", "technician", "customer"],
 } as const satisfies Record<string, readonly Who[]>;
 
 export type Route = keyof typeof PERMISSIONS;

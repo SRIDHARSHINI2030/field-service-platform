@@ -29,8 +29,8 @@ function pool() {
   return store.fspPool;
 }
 
-/** For the few things that happen before anyone is signed in. This connection cannot read any table. */
-export const beforeSignIn = <T extends pg.QueryResultRow>(sql: string, values: unknown[]) => pool().query<T>(sql, values);
+/** For what happens without anyone signed in: signing in, and messages from the card company. It cannot read any table. */
+export const withoutPerson = <T extends pg.QueryResultRow>(sql: string, values: unknown[]) => pool().query<T>(sql, values);
 
 /**
  * Runs one transaction as the person this session belongs to. The database works out who that is and
