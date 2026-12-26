@@ -31,8 +31,10 @@ export function Header({ me, search = "" }: { me: Me; search?: string }) {
             <button className="second">Find</button>
           </form>
         )}
-        <span className={styles.who}><Link href="/account">{me.name}</Link> <span className="quiet">{ROLE[me.role]}</span></span>
-        <SignOut />
+        <div className={styles.me}>
+          <span className={styles.who}><Link href="/account">{me.name}</Link> <span className="quiet">{ROLE[me.role]}</span></span>
+          <SignOut />
+        </div>
       </div>
     </header>
   );

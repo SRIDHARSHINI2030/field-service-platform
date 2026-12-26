@@ -20,10 +20,22 @@
   text-decoration: none;
 }
 
-.who {
+/* The name and the button go to the next line together, never one without the other. */
+.me {
+  display: flex;
   flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+}
+
+.me button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.who {
   max-width: 14rem;
-  margin-left: auto;
   line-height: 1.3;
   text-align: right;
 }
@@ -58,8 +70,13 @@
     column-gap: 10px;
   }
 
-  .who {
+  .me {
     flex: 1 1 0;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .who {
     min-width: 0;
     max-width: none;
   }
