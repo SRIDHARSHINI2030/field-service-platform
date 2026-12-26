@@ -10,6 +10,14 @@
 
 **The day is worked out before the search.** The first version of the board converted time zones inside the search for bookings. With row rules on, PostgreSQL may not call that function before it has checked the rule, so it read all 66,816 bookings of the branch to show one day. With the start and end of the day passed in as values, the same board went from 44 ms to 3 ms.
 
+**Both branches can book a lent technician.** The owner lends for days, not for hours, and the home branch often still needs the person for a morning. The booking rule covers all branches, so this is safe. A branch learns only when its shared technician is busy, never why.
+
+**A move carries a version number.** The dispatcher sends the version they saw. If someone else has moved the booking since, the move is refused, and nobody overwrites a change they never saw.
+
+**Locks are always taken in the same order.** A move locks the booking, then both technicians by id, then the job. Two dispatchers who swap two bookings at the same moment therefore never wait for each other.
+
+**Dragging is written by hand, with the form as an equal way.** The browser's own drag and drop does not start on buttons in Firefox. Everything a drag does can also be done with the form, by keyboard or on a phone. While a job is dragged, nothing else on the page moves. In the first version the form opened at that moment and pushed the rows away from under the pointer.
+
 **Money in whole cents, labor by the minute.** Each line is rounded, then the tax is taken on the sum of the lines. The invoice adds up as printed.
 
 **SQL by hand.** The two rules are the heart of this project and have to be readable. A library that writes the SQL would hide them.

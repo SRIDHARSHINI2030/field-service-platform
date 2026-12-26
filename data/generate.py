@@ -112,7 +112,7 @@ class Company:
         self.parts = {row[0]: row for row in db.execute("select id, name, price_cents from part")}
         self.rows = {name: [] for name in COLUMNS}
         self.ids = dict.fromkeys(COLUMNS, 0)
-        self.zones, self.staff = {}, {}
+        self.zones, self.staff, self.lent = {}, {}, {}
 
     def add(self, table, *values):
         self.ids[table] += 1
@@ -150,8 +150,15 @@ class Company:
 
     def add_loans(self):
         """Ravi Menon helps out in Louisville for three days, and someone from Evansville goes next week."""
-        self.add("loan", self.staff[2][1][0][0], 2, 1, self.today, self.today + timedelta(days=2))
-        self.add("loan", self.staff[4][1][0][0], 4, 5, self.today + timedelta(days=7), self.today + timedelta(days=9))
+        for home, to, first in ((2, 1, 0), (4, 5, 7)):
+            technician = self.staff[home][1][0][0]
+            days = (self.today + timedelta(days=first), self.today + timedelta(days=first + 2))
+            self.add("loan", technician, home, to, *days)
+            self.lent[technician] = days
+
+    def is_lent(self, technician, day):
+        first, last = self.lent.get(technician, (day, day - timedelta(days=1)))
+        return first <= day <= last
 
     def plan_day(self, day, share=1.0):
         """Gives (branch, technician, start, kind) for one working day of the whole company."""
@@ -289,13 +296,15 @@ def main():
                     if company.ids["job"] < given.jobs:
                         company.add_job(day, *job, finished=True)
             day -= timedelta(days=1)
+        company.add_loans()
         for ahead, share in enumerate((0.8, 0.6, 0.45, 0.3, 0.2, 0.1, 0.1)):
             day = given.today + timedelta(days=ahead)
             if day.weekday() < 5:
-                for job in list(company.plan_day(day, share)):
-                    company.add_job(day, *job, finished=False)
+                for branch, technician, clock, kind in list(company.plan_day(day, share)):
+                    # The home branch keeps only the first hours of a technician it has lent.
+                    if clock < 600 or not company.is_lent(technician[0], day):
+                        company.add_job(day, branch, technician, clock, kind, finished=False)
         company.add_waiting()
-        company.add_loans()
 
         for table, what in (("job", "job"), ("invoice", "invoice")):
             for branch, last in give_numbers(company, table).items():

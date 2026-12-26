@@ -201,7 +201,7 @@ export function Board({ first, canChange, firstJob }: { first: BoardData; canCha
               <div key={id} className={styles.row}>
                 <div className={styles.name}>
                   <strong>{name}</strong>
-                  {loan && <span>{loan.borrowed ? "from" : "also in"} {loan.branch} to {showDay(loan.lastDay).slice(5)}</span>}
+                  {loan && <span>{loan.borrowed ? "from" : "also in"} {loan.branch} until {showDay(loan.lastDay).slice(5)}</span>}
                 </div>
                 <div data-technician={id} className={chosen ? `${styles.line} ${styles.open}` : styles.line} onClick={(event) => pick(event, id)}>
                   {board.busy.filter((item) => item.technicianId === id).map((item) => (

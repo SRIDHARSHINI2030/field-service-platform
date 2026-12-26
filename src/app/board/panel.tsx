@@ -41,16 +41,19 @@ interface Props {
 /** Everything that can be done with the chosen job, without dragging. */
 export function Panel({ chosen, target, technicians, times, busy, problem, takeFocus, onTarget, onSave, onStep, onClose }: Props) {
   const first = useRef<HTMLSelectElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
   const { booking } = chosen;
   const canChange = !booking || booking.status === "booked";
 
   useEffect(() => {
+    // On a phone the form opens below the list of jobs, outside the screen.
+    box.current?.scrollIntoView({ block: "nearest" });
     if (takeFocus) first.current?.focus();
   }, [takeFocus]);
 
   return (
-    <div className={styles.panel} onKeyDown={(event) => event.key === "Escape" && onClose()}>
+    <div className={styles.panel} ref={box} onKeyDown={(event) => event.key === "Escape" && onClose()}>
       <div className={styles.what}>
         <strong>J-{chosen.number}, {chosen.kind}</strong>, {showMinutes(chosen.minutes)}, {chosen.customer}
         {booking && <><br /><span className="quiet">Now {technicians.find((one) => one.id === booking.technicianId)?.name}, {showTime(booking.starts)}</span></>}

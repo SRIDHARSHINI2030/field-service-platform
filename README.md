@@ -7,11 +7,11 @@ Self-directed work to a simulated client brief. Tamberwick Heating and Cooling i
 Two things are settled in the database and not left to the website's code:
 
 - The five branches share one database, and no branch can read or change another branch's rows.
-- A technician can never be booked twice for overlapping times, even when two dispatchers save in the same second.
+- A technician can never be booked twice for overlapping times, even when two dispatchers save in the same second. This also holds between two branches when a technician is lent, although neither branch can see the other's jobs.
 
 ## State
 
-The first milestone is done: one job from request to draft invoice. Moving and canceling a booking, lending technicians between branches, quotes, card payment and the owner's dashboard come next.
+Two of five milestones are done: one job from request to draft invoice, and the dispatch board with moving, canceling and lending. Quotes, card payment and the owner's dashboard come next.
 
 ## Run it
 
@@ -43,8 +43,8 @@ Open http://localhost:3000. The data script prints the accounts and their passwo
 ## Tests
 
 ```
-npm test                 database rules and invoices
-npm run test:browser     the whole path, two dispatchers at once, every role on every route
+npm test                 database rules, simultaneous changes, invoices, time zones
+npm run test:browser     the whole path, the board with mouse and keyboard, lending, every role on every route
 ```
 
 The browser tests use Chromium from `npx playwright install chromium`, or the browser named in `CHROME_PATH`. Both start a database of their own and delete it afterwards. What they measured is in `test-results/logs`.
@@ -57,6 +57,8 @@ The browser tests use Chromium from `npx playwright install chromium`, or the br
 - `003_row_rules.sql`: which rows each role can touch. Links between tables carry the branch, because PostgreSQL checks links without applying these rules.
 - `004_booking_rule.sql`: an exclusion constraint on technician and time, including the drive to the next job.
 - `005_life_of_a_job.sql`: numbers, history and the draft invoice, written together with the change that causes them.
+- `007_move_and_cancel.sql`: moving a booking, taking it back, canceling, and what happens when the technician starts at the same moment.
+- `008_lending.sql`: who works for which branch on which day, and what a branch may know about its people's work elsewhere.
 
 `src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in, and both check that list. A test compares it with the files in `src/app`.
 
@@ -68,3 +70,5 @@ The reasons behind the larger choices are in `docs/decisions.md`.
 - There is no limit yet on how often someone can try a password.
 - Customers cannot open an account themselves. The branch gives it to them.
 - The board refreshes every 3 seconds. It is not pushed.
+- Fingers scroll the board and do not drag. On a phone or tablet, bookings are made and moved with the form.
+- On the night in November when the clock goes back, a time between 1 and 2 AM is read as the later one. The branches are closed then.

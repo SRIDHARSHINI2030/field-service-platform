@@ -97,19 +97,19 @@ begin
 end $$;
 
 -- What a branch may know about its people's work for other branches: when they are busy, nothing else.
+-- A booking never lasts a whole day, so it is enough to look from the day before.
 create function app.busy_elsewhere(for_branch smallint, on_day date)
 returns table (technician_id bigint, starts_at timestamptz, free_at timestamptz)
 language sql stable security definer set search_path = public, app, pg_temp
 as $$
   select k.technician_id, k.starts_at, k.free_at
   from branch b
-  join booking k on k.state = 'active' and k.branch_id <> b.id
+  join loan l on b.id in (l.home_branch_id, l.to_branch_id) and not l.canceled and on_day between l.first_day and l.last_day
+  join booking k on k.technician_id = l.technician_id and k.state = 'active' and k.branch_id <> b.id
+   and k.starts_at >= (on_day - 1)::timestamp at time zone b.time_zone
    and k.starts_at < (on_day + 1)::timestamp at time zone b.time_zone
    and k.free_at > on_day::timestamp at time zone b.time_zone
   where b.id = for_branch and b.id = any (coalesce(app.branches_as('dispatcher'), app.branches_as('owner')))
-    and k.technician_id in (
-      select l.technician_id from loan l
-      where not l.canceled and on_day between l.first_day and l.last_day and b.id in (l.home_branch_id, l.to_branch_id))
 $$;
 
 create function app.loans_on(for_branch smallint, on_day date)

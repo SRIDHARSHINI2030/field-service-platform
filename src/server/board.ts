@@ -71,8 +71,10 @@ export async function loadBoard(db: Database, wanted: { branch?: number | undefi
     `select j.id, j.number, k.name as kind, j.planned_minutes as minutes, j.urgent, c.name as customer, c.street, j.details,
             j.wanted_on as "wantedOn", j.wanted_part as "wantedPart"
      from job j join job_kind k on k.id = j.kind_id join customer c on c.id = j.customer_id
-     where j.branch_id = $1 and j.status = 'requested'
-     order by j.id = $2 desc, j.urgent desc, j.requested_at limit ${WAITING_SHOWN}`,
+     where j.status = 'requested' and j.branch_id = $1 and j.id = any (array(
+       select id from job where branch_id = $1 and status = 'requested' order by urgent desc, requested_at limit ${WAITING_SHOWN}
+     ) || $2::bigint)
+     order by j.id = $2 desc, j.urgent desc, j.requested_at`,
     [id, wanted.job ?? 0],
   );
   const count = await db.query<{ n: number }>("select count(*) as n from job where branch_id = $1 and status = 'requested'", [id]);
