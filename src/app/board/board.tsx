@@ -110,49 +110,8 @@ export function Board({ first, canBook }: { first: BoardData; canBook: boolean }
 
       <section aria-label="Bookings" className={styles.right}>
         {offline && <p className="notice" role="status">No connection. The board may be out of date. Trying again.</p>}
-        <div className={styles.scroll} tabIndex={0} role="group" aria-label="Bookings by technician">
-          <div className={styles.grid} style={{ "--hours": length / 60 } as CSSProperties}>
-            <div className={styles.head} aria-hidden="true">
-              <span />
-              <div className={styles.hours}>
-                {Array.from({ length: length / 60 }, (_, i) => <span key={i}>{showTime(toTime(opens + i * 60)).replace(":00", "")}</span>)}
-              </div>
-            </div>
-            {technicians.map((technician) => (
-              <div key={technician.id} className={styles.row}>
-                <strong>{technician.name}</strong>
-                <div className={job ? `${styles.line} ${styles.open}` : styles.line} onClick={(event) => pick(event, technician.id)}>
-                  {board.bookings.filter((booking) => booking.technicianId === technician.id).map((booking) => {
-                    const start = toMinutes(booking.starts);
-                    const end = until(booking.starts, booking.ends);
-                    return (
-                      <div key={booking.id}>
-                        <span className={styles.travel} style={place(end, Math.max(end, until(booking.starts, booking.free)))} />
-                        <Link
-                          href={`/jobs/${booking.jobId}`}
-                          className={`${styles.booking} ${booking.status === "finished" ? styles.finished : ""}`}
-                          style={place(start, end)}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <b>{booking.kind}</b>
-                          <span>{booking.customer}</span>
-                          <span className="only-read">, {showTime(booking.starts)} to {showTime(booking.ends)}, {booking.status}</span>
-                        </Link>
-                      </div>
-                    );
-                  })}
-                  {job && technician.id === technicianId && (
-                    <span className={styles.ghost} style={place(toMinutes(time), toMinutes(time) + job.minutes)} aria-hidden="true" />
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <p className="quiet">The gray bar after a job is {branch.travelMinutes} minutes for the drive. Times are {branch.name} time.</p>
-
         <div aria-live="polite">{done && <p className={styles.done}>{done}</p>}</div>
-        {canBook && !job && !done && waiting.length > 0 && <p>Choose a job on the left to book it.</p>}
+        {canBook && !job && !done && waiting.length > 0 && <p className={styles.hint}>Choose a job from “To book” to give it to a technician.</p>}
         {job && (
           <form
             className={styles.book}
@@ -191,6 +150,48 @@ export function Board({ first, canBook }: { first: BoardData; canBook: boolean }
             )}
           </div>
         )}
+        <div className={styles.scroll} tabIndex={0} role="group" aria-label="Bookings by technician">
+          <div className={styles.grid} style={{ "--hours": length / 60 } as CSSProperties}>
+            <div className={styles.head} aria-hidden="true">
+              <span />
+              <div className={styles.hours}>
+                {Array.from({ length: length / 60 }, (_, i) => <span key={i}>{showTime(toTime(opens + i * 60)).replace(":00", "")}</span>)}
+              </div>
+            </div>
+            {technicians.map((technician) => (
+              <div key={technician.id} className={styles.row}>
+                <strong>{technician.name}</strong>
+                <div className={job ? `${styles.line} ${styles.open}` : styles.line} onClick={(event) => pick(event, technician.id)}>
+                  {board.bookings.filter((booking) => booking.technicianId === technician.id).map((booking) => {
+                    const start = toMinutes(booking.starts);
+                    const end = until(booking.starts, booking.ends);
+                    return (
+                      <div key={booking.id}>
+                        <span className={styles.travel} style={place(end, Math.max(end, until(booking.starts, booking.free)))} />
+                        <Link
+                          href={`/jobs/${booking.jobId}`}
+                          className={`${styles.booking} ${booking.status === "finished" ? styles.finished : ""}`}
+                          style={place(start, end)}
+                          title={`${booking.kind}, ${booking.customer}`}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <b>{booking.kind}</b>
+                          <span>{booking.customer}</span>
+                          <span className="only-read">, {showTime(booking.starts)} to {showTime(booking.ends)}, {booking.status}</span>
+                        </Link>
+                      </div>
+                    );
+                  })}
+                  {job && technician.id === technicianId && (
+                    <span className={styles.ghost} style={place(toMinutes(time), toMinutes(time) + job.minutes)} aria-hidden="true" />
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="quiet">The gray bar after a job is {branch.travelMinutes} minutes for the drive. Times are {branch.name} time.</p>
+
       </section>
     </div>
   );

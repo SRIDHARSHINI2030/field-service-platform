@@ -99,6 +99,10 @@ legend {
   font-weight: 700;
 }
 
+legend {
+  padding: 0;
+}
+
 fieldset {
   min-width: 0;
   margin: 0;
@@ -177,6 +181,16 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 110px 110px;
+  gap: 12px;
+}
+
+.pair label {
+  font-weight: 400;
 }
 
 .chips label {

@@ -23,5 +23,11 @@
 .who {
   flex: 1;
   min-width: 0;
+  line-height: 1.3;
   text-align: right;
+}
+
+.who span {
+  display: inline-block;
+  white-space: nowrap;
 }

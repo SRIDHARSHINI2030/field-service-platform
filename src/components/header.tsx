@@ -11,7 +11,7 @@ export function Header({ me }: { me: Me }) {
     <header className={styles.bar}>
       <div className={styles.inside}>
         <Link className={styles.name} href={HOME[me.role]}>Tamberwick</Link>
-        <span className={styles.who}>{me.name} <span className="quiet">{ROLE[me.role]}</span></span>
+        <span className={styles.who}><span>{me.name}</span> <span className="quiet">{ROLE[me.role]}</span></span>
         <SignOut />
       </div>
     </header>

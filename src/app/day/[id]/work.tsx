@@ -49,15 +49,15 @@ export function FinishForm({ jobId, parts, minutes }: { jobId: number; parts: { 
       </div>
       <fieldset>
         <legend>Time worked</legend>
-        <div className="chips">
-          <span style={{ width: 110 }}>
-            <label htmlFor="hours" style={{ fontWeight: 400 }}>Hours</label>
+        <div className="pair">
+          <div>
+            <label htmlFor="hours">Hours</label>
             <input id="hours" name="hours" type="number" inputMode="numeric" min={0} max={24} defaultValue={Math.floor(minutes / 60)} {...faulty(problem, "minutes")} />
-          </span>
-          <span style={{ width: 110 }}>
-            <label htmlFor="minutes" style={{ fontWeight: 400 }}>Minutes</label>
+          </div>
+          <div>
+            <label htmlFor="minutes">Minutes</label>
             <input id="minutes" name="minutes" type="number" inputMode="numeric" min={0} max={59} defaultValue={minutes % 60} {...faulty(problem, "minutes")} />
-          </span>
+          </div>
         </div>
         <Fault problem={problem} field="minutes" />
       </fieldset>
