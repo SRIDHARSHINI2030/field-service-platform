@@ -171,7 +171,8 @@ test("the owner lends a technician, both branches book, and neither sees the oth
   const day = dayAhead(23);
 
   await owner.getByRole("link", { name: "Lending" }).click();
-  await owner.getByLabel("Technician").selectOption({ label: "Technician C4" });
+  await expect(owner.getByRole("heading", { name: "Lend a technician" })).toBeVisible();
+  await owner.getByLabel("Technician", { exact: true }).selectOption({ label: "Technician C4" });
   await owner.getByLabel("To branch").selectOption({ label: "Evansville" });
   await owner.getByLabel("First day").fill(day);
   await owner.getByLabel("Last day").fill(dayAhead(22));
