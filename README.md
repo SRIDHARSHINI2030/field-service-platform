@@ -14,7 +14,7 @@ These things are settled in the database and not left to the website's code:
 
 ## State
 
-Finished: one job from request to invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, the owner's overview with a load test, accounts and settings that the client looks after alone, and the security check. Still to come: a run against Stripe itself.
+Finished: one job from request to invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, the owner's overview with a load test, accounts and settings that the client looks after alone, and the security check. Card payment was also run against Stripe itself, in its test mode.
 
 ## Run it
 
@@ -110,7 +110,7 @@ Set `SECURE_COOKIE=yes` and `PROXIES` in `.env`, serve the website over https be
 ## Limits
 
 - The database trusts the website once, at sign-in. After that every request must come with a live session.
-- The run against Stripe itself has not been done yet. Everything here was tested with the stand-in.
+- Card payment works in test mode only. For real money the company needs its own Stripe account, and the check in `src/server/cards.ts` that refuses such keys has to be changed on purpose.
 - Refunds are made on the card company's website. The office is told when a payment does not fit its invoice.
 - Messages to customers are written to a list and not sent as emails.
 - A payment always covers the whole invoice. Payment in parts is not possible.

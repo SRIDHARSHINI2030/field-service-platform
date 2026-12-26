@@ -36,6 +36,8 @@
 
 **A stand-in for daily work.** Stripe takes new accounts from India by invitation only, and tests must not depend on a connection. The website uses Stripe's own library in both cases, only the address is different.
 
+**Cards only.** The brief asks for card payment. Stripe also offered its wallet Link, and with it a bank payment and Klarna, although only cards were asked for. That showed only in the first run against Stripe itself. The wallet is turned off now, and the stand-in behaves the same way.
+
 **PDF files are drawn from the saved document each time.** Because a sent document cannot change, the file is the same in every byte, so there is no second copy that could differ.
 
 **What the numbers on the overview mean.** Billed is what was sent to customers in the month, with tax and without canceled invoices, whether it is paid or not. A job is late when nobody has started it 15 minutes after the booked time, or when it runs past its booked end. Unpaid counts as old after 30 days. A month and a day begin at midnight of the branch, so an invoice sent at 11:30 PM in Nashville on the last evening of a month belongs to that month, although it is already the next month in Louisville.
