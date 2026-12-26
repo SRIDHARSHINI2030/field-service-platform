@@ -2,7 +2,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, request, test, type APIRequestContext } from "@playwright/test";
+import { expect, request, test, type APIRequestContext, type Page } from "@playwright/test";
 import pg from "pg";
 import { mayUse, PERMISSIONS, type Route, type Who } from "../../src/server/permissions.ts";
 import { report } from "../report.ts";
@@ -153,14 +153,54 @@ test("bad addresses and bad input get a clear answer, never a crash", async () =
   expect((await people.customer.post("/api/visits", { data: { ...long, details: "", kindId: 9 } })).status()).toBe(400);
 });
 
+/** Goes through a page with the Tab key. Gives what was not reached, or was reached without a visible mark. */
+async function walkWithTab(page: Page) {
+  const stops = await page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>("a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex='0']")];
+    // Of a group of round buttons, Tab stops at one. The arrow keys do the rest.
+    const groups = new Set<string>();
+    const wanted = all.filter((item) => {
+      if (!item.checkVisibility({ visibilityProperty: true }) || (item instanceof HTMLInputElement && item.type === "hidden")) return false;
+      if (!(item instanceof HTMLInputElement) || item.type !== "radio") return true;
+      const first = !groups.has(item.name);
+      groups.add(item.name);
+      return first;
+    });
+    for (const item of wanted) item.dataset.wanted = item instanceof HTMLInputElement && item.type === "radio" ? item.name : "";
+    (document.activeElement as HTMLElement | null)?.blur();
+    return wanted.length;
+  });
+  // A box for a date takes four presses, and its last stop, the small calendar, has a mark of its own.
+  let left = stops;
+  for (let i = 0; i < stops * 4 + 5 && left > 0; i++) {
+    await page.keyboard.press("Tab");
+    left = await page.evaluate(() => {
+      const item = document.activeElement as HTMLElement;
+      const marked = [item, item.closest("label")].some((part) => part && getComputedStyle(part).outlineStyle !== "none" && parseFloat(getComputedStyle(part).outlineWidth) >= 2);
+      const stop = item instanceof HTMLInputElement && item.type === "radio" ? document.querySelector<HTMLElement>(`[data-wanted="${item.name}"]`) : item;
+      if (stop && stop.dataset.reached !== "yes") stop.dataset.reached = marked ? "yes" : "without a mark";
+      return [...document.querySelectorAll<HTMLElement>("[data-wanted]")].filter((one) => one.dataset.reached !== "yes").length;
+    });
+  }
+  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-wanted]")].filter((item) => item.dataset.reached !== "yes").map((item) => `${item.dataset.reached ?? "not reached"}: ${item.outerHTML.slice(0, 100)}`));
+}
+
 test("no page has an accessibility fault that a machine can find", async ({ browser }) => {
   let pages = 0;
   const found: string[] = [];
-  const check = async (page: Awaited<ReturnType<typeof openAs>>, address: string) => {
+  const byKeyboard: string[] = [];
+  const tooWide: string[] = [];
+  const check = async (page: Page, address: string) => {
     await page.goto(address);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     pages += 1;
     found.push(...violations.map((fault) => `${address}: ${fault.id}, ${fault.nodes[0]?.html}`));
+    byKeyboard.push(...(await walkWithTab(page)).map((fault) => `${address}: ${fault}`));
+    const size = page.viewportSize()!;
+    await page.setViewportSize(PHONE);
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (width > PHONE.width) tooWide.push(`${address}: ${width}`);
+    await page.setViewportSize(size);
   };
   const visitor = await (await browser.newContext({ viewport: PHONE })).newPage();
   await check(visitor, "/sign-in");
@@ -195,5 +235,8 @@ test("no page has an accessibility fault that a machine can find", async ({ brow
   pages += 1;
   found.push(...editor.violations.map((fault) => `quote editor: ${fault.id}, ${fault.nodes[0]?.html}`));
   report("browser", `Accessibility faults found by the automatic check on ${pages} pages: ${found.length}`);
+  report("browser", `The same pages with the Tab key: ${byKeyboard.length} links, buttons or boxes that are not reached or not marked. At ${PHONE.width} points: ${tooWide.length} pages too wide`);
   expect(found).toEqual([]);
+  expect(byKeyboard).toEqual([]);
+  expect(tooWide).toEqual([]);
 });

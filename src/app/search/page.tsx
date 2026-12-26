@@ -5,6 +5,7 @@ import { showDay } from "@/lib/show";
 import { STATUS } from "@/lib/status";
 import { forPage } from "@/server/page";
 import { search } from "@/server/search";
+import styles from "./search.module.css";
 
 export const metadata: Metadata = { title: "Find" };
 
@@ -37,7 +38,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               <strong><Link href={`/customers/${customer.customerId}`}>{customer.name}</Link></strong>
               <br />{customer.street}, {customer.city}, {customer.phone}
               {customer.jobs.length === 0 ? <p className="quiet" style={{ margin: "8px 0 0" }}>No jobs yet</p> : (
-                <table style={{ marginTop: 8, tableLayout: "fixed" }}>
+                <table className={styles.jobs}>
                   <colgroup><col style={{ width: "48%" }} /><col style={{ width: "20%" }} /><col /></colgroup>
                   <tbody>
                     {customer.jobs.map((job) => (

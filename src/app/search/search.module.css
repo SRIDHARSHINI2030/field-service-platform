@@ -1,0 +1,15 @@
+.jobs {
+  margin-top: 8px;
+  table-layout: fixed;
+}
+
+/* The three columns do not fit side by side on a phone unless the day may take two lines. */
+@media (max-width: 700px) {
+  .jobs {
+    table-layout: auto;
+  }
+
+  .jobs td:last-child {
+    white-space: normal;
+  }
+}
