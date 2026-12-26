@@ -19,12 +19,16 @@ const JOBS_SHOWN = 5;
  */
 export async function search(db: Database, text: string): Promise<{ found: Found[]; more: boolean }> {
   const number = /^(?:[a-z]-?)?(\d{5,9})$/i.exec(text.trim())?.[1];
+  // A phone number is found however it is written, here and on the customer's card.
+  const digits = /^[\d ()+.-]+$/.test(text) ? text.replace(/\D/g, "") : "";
   const words = text.trim().split(/\s+/).slice(0, 6).map((word) => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
   const { rows } = await db.query<Found>(
     `with hit as (
        select c.id, 1 as rank from job j join customer c on c.id = j.customer_id where j.number = $2::integer
        union all
        select c.id, 1 from invoice i join customer c on c.id = i.customer_id where i.number = $2::integer
+       union all
+       select id, 2 from customer where $3::text <> '' and translate(phone, ' ()+.-', '') like '%' || $3 || '%'
        union all
        select id, 2 from customer where concat_ws(' ', name, street, phone, replace(phone, ' ', '')) ilike all ($1::text[])
      ), best as (
@@ -41,7 +45,7 @@ export async function search(db: Database, text: string): Promise<{ found: Found
        ) one
      ) j on true
      order by best.rank, c.name, c.id limit ${CUSTOMERS_SHOWN + 1}`,
-    [words, number ?? null],
+    [words, number ?? null, digits.length < 4 ? "" : digits],
   );
   return { found: rows.slice(0, CUSTOMERS_SHOWN), more: rows.length > CUSTOMERS_SHOWN };
 }

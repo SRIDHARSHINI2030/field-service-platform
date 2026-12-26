@@ -11,6 +11,8 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 test("a new technician: added by the owner, chooses a password, is on the board, and leaves again", async ({ browser }) => {
   const owner = await openAs(browser, "olive.owner");
   await owner.getByRole("link", { name: "People" }).click();
+  // The page before has links with the names of the branches, too.
+  await expect(owner.getByRole("heading", { name: "People" })).toBeVisible();
   await owner.getByRole("link", { name: "Nashville" }).click();
   await expect(owner.getByRole("heading", { name: "Nashville", exact: true })).toBeVisible();
   await owner.getByRole("button", { name: "Add and make a sign-in link" }).click();
@@ -93,10 +95,11 @@ test("a phone call: new customer, new job, and an online account later", async (
   await office.getByRole("link", { name: "Show on the board" }).click();
   await expect(office.getByText("Ida Reed").first()).toBeVisible();
 
-  await office.getByRole("searchbox").fill("6155550177");
-  await office.getByRole("button", { name: "Find" }).click();
-  await office.getByRole("searchbox").fill("Ida");
-  await office.getByRole("button", { name: "Find" }).click();
+  // However the number is typed, it is the one that was saved as (615) 555-0177.
+  for (const typed of ["6155550177", "615.555.0177", "555 0177"]) {
+    await office.goto(`/search?q=${encodeURIComponent(typed)}`);
+    await expect(office.getByRole("link", { name: "Ida Reed" }), typed).toBeVisible();
+  }
   await office.getByRole("link", { name: "Ida Reed" }).click();
   await office.getByRole("button", { name: "Change" }).click();
   await office.getByLabel("Email").fill("customer.a2@example.com");
@@ -123,7 +126,7 @@ test("a customer without an online account: quote accepted on the phone, invoice
   const newJob = () => one("insert into job (branch_id, customer_id, kind_id) values (4, $1, 4) returning id", [customer]);
   const waiting = await newJob();
   const finished = await newJob();
-  await admin.query("insert into booking (branch_id, job_id, technician_id, starts_at, ends_at) select 4, $1, id, '2034-01-02 15:00Z', '2034-01-02 16:00Z' from technician where name = 'Technician C4'", [finished]);
+  await admin.query("insert into booking (branch_id, job_id, technician_id, starts_at, ends_at) select 4, $1, id, '2030-01-02 15:00Z', '2030-01-02 16:00Z' from technician where name = 'Technician C4'", [finished]);
   await admin.query("update job set status = 'started', started_at = now() where id = $1", [finished]);
   await admin.query("update job set status = 'finished', finished_at = now(), worked_minutes = 60, work_notes = 'Tightened the cover' where id = $1", [finished]);
   await admin.end();
