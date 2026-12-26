@@ -30,10 +30,11 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             {found.length > 1 && (more ? `The first ${found.length} customers. Add a word to narrow it down.` : `${found.length} customers`)}
           </p>
         )}
+        {found.length === 0 && text.length >= SHORTEST && me.role === "dispatcher" && <Link className="button second" href="/customers/new">New customer</Link>}
         <ul className="cards">
           {found.map((customer) => (
             <li key={customer.customerId} className="card">
-              <strong>{customer.name}</strong>
+              <strong><Link href={`/customers/${customer.customerId}`}>{customer.name}</Link></strong>
               <br />{customer.street}, {customer.city}, {customer.phone}
               {customer.jobs.length === 0 ? <p className="quiet" style={{ margin: "8px 0 0" }}>No jobs yet</p> : (
                 <table style={{ marginTop: 8, tableLayout: "fixed" }}>

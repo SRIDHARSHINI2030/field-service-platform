@@ -12,6 +12,8 @@ export interface Me {
   name: string;
   branchId: number | null;
   customerId: number | null;
+  /** Seconds until the session is over. */
+  left: number;
 }
 
 export type Database = pg.PoolClient;
@@ -42,7 +44,7 @@ export async function work<T>(sessionKey: string, run: (db: Database, me: Me) =>
   try {
     await db.query("begin");
     const { rows } = await db.query<Me>(
-      `select user_id as id, role, name, branch_id as "branchId", customer_id as "customerId" from app.begin_work($1)`,
+      `select user_id as id, role, name, branch_id as "branchId", customer_id as "customerId", app.session_left() as left from app.begin_work($1)`,
       [sessionKey],
     );
     const me = rows[0];

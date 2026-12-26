@@ -21,14 +21,17 @@
 }
 
 .who {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 14rem;
+  margin-left: auto;
   line-height: 1.3;
   text-align: right;
 }
 
-.who span {
-  display: inline-block;
+.who > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -45,12 +48,22 @@
 
 .search {
   display: flex;
-  flex: 2 1 260px;
+  flex: 2 1 200px;
   gap: 8px;
   max-width: 460px;
 }
 
 @media (max-width: 700px) {
+  .inside {
+    column-gap: 10px;
+  }
+
+  .who {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+
   .links {
     order: 1;
     flex-basis: 100%;

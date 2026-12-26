@@ -54,7 +54,7 @@ export function Quotes({ jobId, quotes, prices, canWrite, open }: { jobId: numbe
       <h2 id="quote">{last ? `Quote ${last.version}` : "Quote"}</h2>
       {writing ? (
         <LineEditor to={`/api/jobs/${jobId}/quote`} body={{ seen: draft?.edits ?? null }} start={last?.lines ?? [{ kind: "labor", partId: null, what: "Labor", units: 60, price: prices.laborPrice }]}
-          note={last?.note ?? ""} prices={prices} done={() => setWriting(false)} />
+          note={last?.note ?? ""} prices={draft ? { ...prices, taxRate: draft.taxRate } : prices} done={() => setWriting(false)} />
       ) : (
         <>
           {last && <p className="quiet">{sayQuote(last)}</p>}

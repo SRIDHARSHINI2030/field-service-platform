@@ -11,6 +11,7 @@
     "db": "node --env-file=.env scripts/database.ts",
     "card": "node --env-file=.env scripts/card-stand-in.ts",
     "migrate": "node --env-file=.env scripts/migrate.ts",
+    "owner": "node --env-file=.env scripts/owner.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

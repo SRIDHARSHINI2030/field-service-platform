@@ -44,6 +44,16 @@
 
 **Late jobs are looked up from the open jobs.** The first version went through the bookings of each branch, which are a quarter of a million rows, and took 200 ms of work in the database. Only a few hundred jobs are open at any time. Starting from those, with an index that holds nothing else, takes 6 ms.
 
+**Links instead of first passwords.** If the office typed in a first password, two people would know it and most would keep it. A link that works once also helps those who forgot theirs, so there is only one way for both.
+
+**Guessing is stopped by address, not by locking accounts.** A locked account is a gift to anybody who wants to stop a branch from working. `docs/security.md` has the numbers.
+
+**People are turned off, not deleted.** Old jobs and invoices need the name. A technician with booked jobs cannot be turned off, so no customer waits for somebody who has left.
+
+**A phone call uses the same form as the website.** The dispatcher fills in what the customer would have filled in. Both end in the same function, so a job from the phone and one from the website cannot differ.
+
+**New rates count from now on.** A draft keeps the tax rate it was made with, and so does everything after it. An accepted quote is billed as it was accepted.
+
 **Money in whole cents, labor by the minute.** Each line is rounded, then the tax is taken on the sum of the lines. The invoice adds up as printed.
 
 **SQL by hand.** The two rules are the heart of this project and have to be readable. A library that writes the SQL would hide them.

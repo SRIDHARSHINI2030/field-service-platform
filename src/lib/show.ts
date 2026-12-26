@@ -40,7 +40,8 @@ export function showMinutes(minutes: number) {
 /** "2027-01-19" to "January 19, 2027" */
 export const showDate = (day: string) => LONG_DAY.format(new Date(`${day}T00:00:00Z`)).replace(/^\w+, /, "");
 
-export const showTax = (rate: string | number) => `${(Number(rate) * 100).toFixed(2)} %`;
+/** "0.07" to "7.00 %" and "0.08875" to "8.875 %" */
+export const showTax = (rate: string | number) => `${(Number(rate) * 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} %`;
 
 export const addDays = (day: string, count: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);

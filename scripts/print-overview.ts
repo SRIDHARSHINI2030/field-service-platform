@@ -15,7 +15,7 @@ await admin.connect();
 await web.connect();
 
 const key = createHash("sha256").update(randomBytes(16)).digest("hex");
-await admin.query("select app.open_session((select id from app_user where role = 'owner' limit 1), $1, 1)", [key]);
+await admin.query("select app.open_session((select id from app_user where role = 'owner' limit 1), $1, 1, null)", [key]);
 const times: number[] = [];
 async function overview(wanted: Parameters<typeof loadOverview>[1]) {
   const start = performance.now();

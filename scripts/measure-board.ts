@@ -19,7 +19,7 @@ console.log(`${os.cpus()[0]?.model}, ${os.cpus().length} cores, ${Math.round(os.
 
 for (const email of ["dispatcher1.louisville@example.com", "owner@example.com"]) {
   const key = createHash("sha256").update(randomBytes(16)).digest("hex");
-  await admin.query("select app.open_session((select id from app_user where email = $1), $2, 1)", [email, key]);
+  await admin.query("select app.open_session((select id from app_user where email = $1), $2, 1, null)", [email, key]);
   const times: number[] = [];
   let bookings = 0;
   for (let run = 0; run < RUNS; run++) {

@@ -6,6 +6,8 @@ export const adminUrl = `postgres://fsp_admin:${secret}@127.0.0.1:5448/browser_t
 export const webUrl = `postgres://fsp_web:${secret}@127.0.0.1:5448/browser_test`;
 
 export const STAND_IN = "http://127.0.0.1:3211";
+/** The same website a second time, set up as it is on a real address with https. */
+export const STRICT = "http://127.0.0.1:3212";
 
 export const PHONE = { width: 360, height: 740 };
 export const DESK = { width: 1366, height: 800 };

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Job" };
 
 interface Job {
   id: number; branchId: number; number: number; kind: string; status: string; details: string; workNotes: string | null; workedMinutes: number | null;
-  customer: string; phone: string; street: string; city: string;
+  customerId: number; customer: string; phone: string; street: string; city: string;
   technician: string | null; bookedDay: string | null; starts: string | null; ends: string | null;
 }
 
@@ -27,7 +27,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const { me, data } = await forPage("PAGE /jobs/[id]", async (db) => {
     const job = await db.query<Job>(
       `select j.id, j.branch_id as "branchId", j.number, k.name as kind, j.status, j.details, j.work_notes as "workNotes", j.worked_minutes as "workedMinutes",
-              c.name as customer, c.phone, c.street, c.city, t.name as technician,
+              c.id as "customerId", c.name as customer, c.phone, c.street, c.city, t.name as technician,
               (b.starts_at at time zone r.time_zone)::date as "bookedDay",
               to_char(b.starts_at at time zone r.time_zone, 'HH24:MI') as starts, to_char(b.ends_at at time zone r.time_zone, 'HH24:MI') as ends
        from job j
@@ -47,7 +47,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
     );
     const used = await db.query<{ name: string; quantity: number }>("select name, quantity from job_part where job_id = $1 order by id", [id]);
     const trouble = await db.query<{ problem: string }>("select p.problem from payment p join invoice i on i.id = p.invoice_id where i.job_id = $1 and p.problem <> '' order by p.id", [id]);
-    const parts = await db.query<{ id: number; name: string; price: number }>("select id, name, price_cents as price from part order by name");
+    const parts = await db.query<{ id: number; name: string; price: number; offered: boolean }>("select id, name, price_cents as price, offered from part order by name");
     const branch = await db.query<{ laborPrice: number; taxRate: string }>(`select labor_cents_per_hour as "laborPrice", tax_rate as "taxRate" from branch where id = $1`, [job.rows[0].branchId]);
     return {
       job: job.rows[0], history: history.rows, used: used.rows, trouble: trouble.rows, quotes: await quotesOfJob(db, job.rows[0].id), invoices: await invoicesOfJob(db, job.rows[0].id),
@@ -71,7 +71,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </div>
 
         <h2>Customer</h2>
-        <p>{job.customer}<br />{job.street}, {job.city}<br />{job.phone}</p>
+        <p><Link href={`/customers/${job.customerId}`}>{job.customer}</Link><br />{job.street}, {job.city}<br />{job.phone}</p>
         {job.details && <p>“{job.details}”</p>}
 
         {job.technician && (

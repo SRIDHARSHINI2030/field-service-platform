@@ -36,6 +36,10 @@ test.beforeAll(async ({ baseURL }) => {
     papers[whose].quotes = Number((await admin.query("select id from quote where branch_id = $1 and status = 'sent' order by id limit 1", [branch])).rows[0].id);
     papers[whose].invoices = Number((await admin.query("select id from invoice where branch_id = $1 and status = 'paid' order by id limit 1", [branch])).rows[0].id);
   }
+  // The requests below really turn this account off and on again.
+  ids.person = Number((await admin.query("select id from app_user where email = 'dispatcher.b5@example.com'")).rows[0].id);
+  ids.customer = Number((await admin.query("select id from customer where name = 'Customer B2'")).rows[0].id);
+  ids.otherCustomer = Number((await admin.query("select id from customer where name = 'Customer B3'")).rows[0].id);
   await admin.end();
   for (const who of EVERYONE) people[who] = await signIn(baseURL!, who);
 });
@@ -66,13 +70,15 @@ test("five kinds of user on every page and route", async ({ baseURL }) => {
       // Signing out ends the session, so it gets one of its own.
       const person = address === "/api/sign-out" ? await signIn(baseURL!, who) : people[who];
       const paper = /\/(quotes|invoices)\/\[id\]/.exec(address)?.[1] as "quotes" | "invoices" | undefined;
-      const url = address.replace("[id]", String(paper ? papers.own[paper] : method === "POST" ? ids.spare : ids.own));
+      const id = paper ? papers.own[paper] : address.includes("/people/") ? ids.person : address.includes("/customers/") ? ids.customer : address.includes("/settings/") ? 1 : method === "POST" ? ids.spare : ids.own;
+      const url = address.replace("[id]", String(id));
       const answer = method === "POST" ? await person.post(url, { data: {} }) : await person.get(url, { maxRedirects: 0 });
       const status = answer.status();
       const allowed = mayUse(who, route);
       const toSignIn = status === 307 && answer.headers().location === "/sign-in";
       let ok: boolean;
       if (address === "/") ok = status === 307 && toSignIn === (who === "visitor");
+      else if (address === "/start") ok = status === 200;
       else if (address === "/sign-in") ok = who === "visitor" ? status === 200 : status === 307;
       else if (method === "PAGE") ok = allowed ? status === 200 : who === "visitor" ? toSignIn : status === 404;
       // Nobody gets anything from this one without a signature.
@@ -91,6 +97,12 @@ test("a job of another branch does not exist for them", async () => {
   expect((await people.dispatcher.get(`/jobs/${ids.other}`)).status()).toBe(404);
   expect((await people.technician.get(`/day/${ids.other}`)).status()).toBe(404);
   expect((await people.technician.post(`/api/jobs/${ids.other}/start`, { data: {} })).status()).toBe(409);
+  for (const address of [`/customers/${ids.otherCustomer}`, `/customers/${ids.otherCustomer}/new-job`]) expect((await people.dispatcher.get(address)).status(), address).toBe(404);
+  const call = { kindId: 1, details: "", wantedOn: "2031-01-01", wantedPart: "any", requestKey: crypto.randomUUID() };
+  const card = { name: "Changed", phone: "502 555 0100", street: "1 Main Street", city: "Testville", email: "" };
+  expect((await people.dispatcher.post(`/api/customers/${ids.otherCustomer}/jobs`, { data: call })).status()).toBe(404);
+  expect((await people.dispatcher.post(`/api/customers/${ids.otherCustomer}/link`, { data: {} })).status()).toBe(404);
+  expect((await people.dispatcher.post(`/api/customers/${ids.otherCustomer}`, { data: card })).status()).toBe(404);
   for (const step of ["take-back", "cancel", "reopen"]) {
     expect((await people.dispatcher.post(`/api/jobs/${ids.other}/${step}`, { data: {} })).status(), step).toBe(409);
   }
@@ -152,16 +164,23 @@ test("no page has an accessibility fault that a machine can find", async ({ brow
   };
   const visitor = await (await browser.newContext({ viewport: PHONE })).newPage();
   await check(visitor, "/sign-in");
+  await check(visitor, "/start");
   const office = await openAs(browser, ACCOUNT.dispatcher);
   await check(office, "/board");
   await check(office, `/jobs/${ids.own}`);
   await check(office, "/search?q=Customer");
   await check(office, "/invoices");
   await check(office, "/messages");
+  await check(office, "/account");
+  await check(office, "/customers/new");
+  await check(office, `/customers/${ids.customer}`);
+  await check(office, `/customers/${ids.customer}/new-job`);
   await check(office, "/nowhere");
   const owner = await openAs(browser, ACCOUNT.owner);
   await check(owner, "/overview");
   await check(owner, "/loans");
+  await check(owner, "/people");
+  await check(owner, "/settings");
   const technician = await openAs(browser, ACCOUNT.technician, PHONE);
   await check(technician, "/day");
   await check(technician, `/day/${ids.own}`);

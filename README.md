@@ -10,9 +10,11 @@ These things are settled in the database and not left to the website's code:
 - A technician can never be booked twice for overlapping times, even when two dispatchers save in the same second. This also holds between two branches when a technician is lent, although neither branch can see the other's jobs.
 - A quote or an invoice that was sent never changes, and a payment counts once, however often and in whatever order the card company reports it.
 
+![The board of one branch on a Monday in December](docs/pictures/board.png)
+
 ## State
 
-Four of five milestones are done: one job from request to draft invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, and the owner's overview with a load test. The last one is the security check, the owner's guide and the demo.
+Finished: one job from request to invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, the owner's overview with a load test, accounts and settings that the client looks after alone, and the security check. Still to come: a run against Stripe itself and the recorded demo.
 
 ## Run it
 
@@ -47,11 +49,19 @@ npm run card
 
 Open http://localhost:3000. The data script prints the accounts and their password. Leave out `--jobs 5000` to get the full 250,000 jobs.
 
+To start with an empty system instead of made-up data, leave out the data script and make the first account:
+
+```
+npm run owner -- "Judith Tamber" judith@example.com
+```
+
+It prints a link with which the owner chooses a password. Everybody else is added on the website.
+
 ## Tests
 
 ```
-npm test                 database rules, simultaneous changes, quotes, invoices, payments, PDF files, time zones
-npm run test:browser     the whole path, the board with mouse and keyboard, lending, payment, the overview, every role on every route
+npm test                 database rules, simultaneous changes, quotes, invoices, payments, PDF files, time zones, accounts
+npm run test:browser     the whole path, the board with mouse and keyboard, lending, payment, the overview, accounts, attacks, every role on every route
 ```
 
 The browser tests use Chromium from `npx playwright install chromium`, or the browser named in `CHROME_PATH`. Both start a database of their own and delete it afterwards. What they measured is in `test-results/logs`.
@@ -81,6 +91,8 @@ The company is closed on weekends, so nobody is late and the boards are empty th
 - `009_quotes.sql`: quotes with versions, sending and correcting invoices, and what makes a sent document unchangeable.
 - `010_payments.sql`: what a message from the card company may do, and why it can come twice, late or in the wrong order.
 - `011_overview.sql`: two indexes that let the overview read only this month's invoices and the open jobs.
+- `012_accounts.sql`: sign-in links, the limit on wrong passwords, and who looks after whose account.
+- `013_settings.sql`: tax, prices and parts, and a list of who changed them.
 
 `src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in for people, and both check that list. A test compares it with the files in `src/app`. The third way in is `src/app/api/card-messages`, for the card company. It reads only what carries the right signature.
 
@@ -88,17 +100,23 @@ The company is closed on weekends, so nobody is late and the boards are empty th
 
 `src/server/pdf.ts` draws quotes and invoices. The font is Liberation Sans, which has a license of its own in `assets/fonts`.
 
-The reasons behind the larger choices are in `docs/decisions.md`.
+The reasons behind the larger choices are in `docs/decisions.md`. How the website is protected, and what was checked, is in `docs/security.md`.
+
+## On a real address
+
+Set `SECURE_COOKIE=yes` and `PROXIES` in `.env`, serve the website over https behind the proxy of your host, and use a PostgreSQL 18 of its own. `npm run migrate` brings the database up to date and can be run as often as you like. Backups are a matter of the host.
 
 ## Limits
 
 - The database trusts the website once, at sign-in. After that every request must come with a live session.
-- There is no limit yet on how often someone can try a password.
 - The run against Stripe itself has not been done yet. Everything here was tested with the stand-in.
 - Refunds are made on the card company's website. The office is told when a payment does not fit its invoice.
 - Messages to customers are written to a list and not sent as emails.
 - Payment is by card only. A check or cash cannot be entered.
 - Customers cannot open an account themselves. The branch gives it to them.
+- Sign-in links are shown to the person who makes them, who sends them on. The website sends no email.
+- An email address belongs to one account. A customer with houses in two branches needs two addresses.
+- Opening hours, the five branches and the kinds of work are set in the database and have no page.
 - The board refreshes every 3 seconds and the overview every minute. Nothing is pushed.
 - The load test ran on the same computer as the website and the database. The way through the internet comes on top of its times.
 - Fingers scroll the board and do not drag. On a phone or tablet, bookings are made and moved with the form.

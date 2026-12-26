@@ -28,7 +28,7 @@ export default async function TechnicianJobPage({ params }: PageProps<"/day/[id]
     );
     if (!job.rows[0]) return null;
     const earlier = await db.query<{ day: string; kind: string; notes: string }>("select finished_on as day, kind, work_notes as notes from app.earlier_work($1)", [id]);
-    const parts = await db.query<{ id: number; name: string }>("select id, name from part order by name");
+    const parts = await db.query<{ id: number; name: string }>("select id, name from part where offered order by name");
     const used = await db.query<{ name: string; quantity: number }>("select name, quantity from job_part where job_id = $1 order by id", [id]);
     const agreed = await db.query<{ version: number; kind: string; what: string; units: number }>(
       "select q.version, l.kind, l.what, l.units from quote q join quote_line l on l.quote_id = q.id where q.job_id = $1 order by l.position", [id]);

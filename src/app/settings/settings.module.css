@@ -1,0 +1,75 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) auto;
+  align-items: start;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The buttons and the name stand beside the boxes and not beside their titles. */
+.row > button,
+.title,
+.off {
+  margin-top: 27px;
+}
+
+.title,
+.off {
+  padding-top: 10px;
+}
+
+.off {
+  grid-column: 1 / -2;
+  margin-top: 0;
+}
+
+.off + button {
+  margin-top: 0;
+}
+
+.name {
+  grid-column: span 2;
+}
+
+.wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.row > button {
+  justify-self: start;
+}
+
+/* Side by side, the titles stand only over the first line. A screen reader still has them for each box. */
+@media (min-width: 701px) {
+  .row + .row label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .row + .row > :is(button, .title) {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .title {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0;
+  }
+
+  .row > button {
+    align-self: end;
+    justify-self: stretch;
+    margin-top: 0;
+  }
+}

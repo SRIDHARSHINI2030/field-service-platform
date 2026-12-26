@@ -42,10 +42,13 @@ export async function loadBoard(db: Database, wanted: { branch?: number | undefi
   const technicians = await db.query<Board["technicians"][number]>(
     `select coalesce(t.id, l.technician_id) as id, coalesce(t.name, l.name) as name,
             case when l.technician_id is not null then json_build_object('borrowed', l.borrowed, 'branch', l.other_branch, 'lastDay', l.last_day) end as loan
-     from (select id, name from technician where branch_id = $1) t
+     from (
+       select id, name from technician x where branch_id = $1
+         and (works or exists (select from booking where technician_id = x.id and state = 'active' and starts_at >= $3 and starts_at < $4))
+     ) t
      full join app.loans_on($1::smallint, $2::date) l on l.technician_id = t.id
      order by l.borrowed is true, name`,
-    [id, day],
+    [id, day, from, to],
   );
   const busy = await db.query<Board["busy"][number]>(
     `select technician_id as "technicianId", to_char(greatest(starts_at, $3) at time zone $4, 'HH24:MI') as starts,

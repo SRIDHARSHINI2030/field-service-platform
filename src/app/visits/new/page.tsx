@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import { Header } from "@/components/header";
+import { VisitForm } from "@/components/visit-form";
 import { forPage } from "@/server/page";
-import { VisitForm } from "./visit-form";
 
 export const metadata: Metadata = { title: "Ask for a visit" };
 
@@ -20,7 +20,8 @@ export default async function NewVisitPage() {
       <main className="narrow">
         <h1>Ask for a visit</h1>
         <p className="quiet">We come to {data.here.street}, {data.here.city}, and call {data.here.phone} if there is a question.</p>
-        <VisitForm kinds={data.kinds} today={data.here.today} requestKey={randomUUID()} />
+        <VisitForm to="/api/visits" back="/visits" kinds={data.kinds} today={data.here.today} requestKey={randomUUID()}
+          words={{ kind: "What is wrong?", details: "Tell us more", day: "Which day suits you?", send: "Send request" }} />
       </main>
     </>
   );

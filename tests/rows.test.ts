@@ -16,7 +16,8 @@ interface Table {
 }
 
 // Loans belong to two branches. What each of them sees is tested in lending.test.ts.
-const WITHOUT_BRANCH = ["branch", "job_kind", "loan", "part", "session"];
+// Links, tries and office events are tested in accounts.test.ts.
+const WITHOUT_BRANCH = ["branch", "job_kind", "loan", "office_event", "part", "session", "sign_in_link", "sign_in_try"];
 // Since technicians can be lent, a trigger checks the branch here. Also tested in lending.test.ts.
 const CHECKED_BY_TRIGGER = ["booking_technician_id_fkey"];
 const NOT_ALLOWED = "42501";

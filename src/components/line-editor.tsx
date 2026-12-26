@@ -3,20 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { addUp, type Line } from "@/lib/lines";
+import { fromCents, toCents, toWhole } from "@/lib/read";
 import { showMoney, showTax } from "@/lib/show";
 import { useSend } from "./use-send";
 import styles from "./line-editor.module.css";
 
-export interface Prices { parts: { id: number; name: string; price: number }[]; laborPrice: number; taxRate: string }
+export interface Prices { parts: { id: number; name: string; price: number; offered: boolean }[]; laborPrice: number; taxRate: string }
 interface Row { key: number; kind: Line["kind"]; partId: number | null; what: string; hours: string; minutes: string; count: string; price: string }
 
 const toRow = (line: Line, key: number): Row => ({
-  key, kind: line.kind, partId: line.partId, what: line.what, hours: String(Math.floor(line.units / 60)), minutes: String(line.units % 60), count: String(line.units), price: Number.isFinite(line.price) ? (line.price / 100).toFixed(2) : "",
+  key, kind: line.kind, partId: line.partId, what: line.what, hours: String(Math.floor(line.units / 60)), minutes: String(line.units % 60), count: String(line.units), price: Number.isFinite(line.price) ? fromCents(line.price) : "",
 });
-
-/** "1,234.5" to 123450. An empty or wrong entry gives NaN, which the server turns down with a message. */
-const toCents = (text: string) => (/^\d{1,3}(,?\d{3})*(\.\d{0,2})?$/.test(text.trim()) ? Math.round(Number(text.replaceAll(",", "")) * 100) : NaN);
-const toWhole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);
 
 const toLine = (row: Row): Line => ({
   kind: row.kind, partId: row.partId, what: row.what,
@@ -65,10 +62,10 @@ export function LineEditor({ to, body, start, note, prices, done }: { to: string
                 <label htmlFor={`${id}${row.key}what`}>Part</label>
                 <select id={`${id}${row.key}what`} aria-invalid={wrong(!row.partId)} value={row.partId ?? ""} onChange={(event) => {
                   const part = prices.parts.find((item) => item.id === Number(event.target.value));
-                  change(row.key, { partId: part?.id ?? null, what: part?.name ?? "", price: part ? (part.price / 100).toFixed(2) : "" });
+                  change(row.key, { partId: part?.id ?? null, what: part?.name ?? "", price: part ? fromCents(part.price) : "" });
                 }}>
                   <option value="">Choose</option>
-                  {prices.parts.map((part) => <option key={part.id} value={part.id}>{part.name}</option>)}
+                  {prices.parts.filter((part) => part.offered || part.id === row.partId).map((part) => <option key={part.id} value={part.id}>{part.name}</option>)}
                 </select>
               </>
             )}

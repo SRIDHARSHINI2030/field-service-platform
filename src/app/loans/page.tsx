@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Lending" };
 export default async function LoansPage() {
   const { me, data } = await forPage("PAGE /loans", async (db) => {
     const branches = await db.query<{ id: number; name: string; today: string }>("select id, name, (now() at time zone time_zone)::date as today from branch order by id");
-    const technicians = await db.query<{ id: number; name: string; branchId: number }>(`select id, name, branch_id as "branchId" from technician order by name`);
+    const technicians = await db.query<{ id: number; name: string; branchId: number }>(`select id, name, branch_id as "branchId" from technician where works order by name`);
     return { branches: branches.rows, technicians: technicians.rows, loans: await currentLoans(db) };
   });
 

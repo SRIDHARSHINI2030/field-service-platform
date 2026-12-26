@@ -1,13 +1,18 @@
 import "server-only";
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
+import { Refused } from "./action";
 import { withoutPerson, work, type Me } from "./database";
+import { checkPassword } from "./passwords";
 
-const COOKIE = "fsp_session";
+// With this prefix a browser takes the cookie only over https and only for this exact website. "No" is for
+// work on one's own computer.
+const SAFE = process.env.SECURE_COOKIE !== "no";
+const COOKIE = SAFE ? "__Host-fsp_session" : "fsp_session";
 const HOURS = 12;
 
-const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** The database keeps only this hash, so a stolen copy of it cannot be used to sign in. */
 export async function sessionKey() {
@@ -21,41 +26,30 @@ export const whoIsSignedIn = cache(async (): Promise<Me | null> => {
   return key ? work(key, async (_, me) => me) : null;
 });
 
-// Format: scrypt$N$r$p$salt$hash. data/generate.py writes the same.
-function checkPassword(password: string, stored: string) {
-  const [, n, r, p, salt, expected] = stored.split("$") as [string, string, string, string, string, string];
-  const wanted = Buffer.from(expected, "base64");
-  return new Promise<boolean>((resolve, reject) => {
-    const cost = { N: Number(n), r: Number(r), p: Number(p), maxmem: 256 * 1024 * 1024 };
-    scrypt(password, Buffer.from(salt, "base64"), wanted.length, cost, (error, key) =>
-      error ? reject(error) : resolve(timingSafeEqual(key, wanted)));
-  });
+export async function openSession(user: number) {
+  const token = randomBytes(32).toString("base64url");
+  await withoutPerson("select app.open_session($1, $2, $3, $4)", [user, hash(token), HOURS, await sessionKey()]);
+  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: SAFE, path: "/", maxAge: HOURS * 3600 });
 }
 
-// Checked when the email is unknown, so that the answer takes equally long and does not give away
-// which addresses have an account.
-const NOBODY = `scrypt$131072$8$1$${randomBytes(16).toString("base64")}$${randomBytes(32).toString("base64")}`;
+/** Looks at a password, but not more often than the database allows for this account and address. */
+export async function tryPassword(email: string, address: string, password: string, stored: () => Promise<string | null | undefined>) {
+  const wait = (await withoutPerson<{ minutes: number }>("select app.may_try($1, $2) as minutes", [email, address])).rows[0]!.minutes;
+  if (wait) throw new Refused(429, `Too many wrong passwords. Please wait ${wait} ${wait === 1 ? "minute" : "minutes"}, or ask for a new sign-in link.`);
+  const right = await checkPassword(password, await stored());
+  if (right) await withoutPerson("select app.try_was_right($1, $2)", [email, address]);
+  return right;
+}
 
-export async function signIn(email: string, password: string) {
-  const { rows } = await withoutPerson<{ user_id: number; password_hash: string }>("select * from app.find_login($1)", [email]);
-  const user = rows[0];
-  const correct = await checkPassword(password, user?.password_hash ?? NOBODY);
-  if (!user || !correct) return false;
-
-  const token = randomBytes(32).toString("base64url");
-  await withoutPerson("select app.open_session($1, $2, $3)", [user.user_id, hash(token), HOURS]);
-  (await cookies()).set(COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.SECURE_COOKIE === "yes",
-    path: "/",
-    maxAge: HOURS * 3600,
-  });
-  return true;
+export async function signIn(email: string, address: string, password: string) {
+  const { rows } = await withoutPerson<{ user_id: number; password_hash: string | null }>("select * from app.find_login($1)", [email]);
+  const right = await tryPassword(email, address, password, async () => rows[0]?.password_hash);
+  if (right) await openSession(rows[0]!.user_id);
+  return right;
 }
 
 export async function signOut() {
   const key = await sessionKey();
   if (key) await withoutPerson("select app.close_session($1)", [key]);
-  (await cookies()).delete(COOKIE);
+  (await cookies()).delete({ name: COOKIE, secure: SAFE, path: "/" });
 }
