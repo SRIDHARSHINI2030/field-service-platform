@@ -12,7 +12,7 @@ These things are settled in the database and not left to the website's code:
 
 ## State
 
-Three of five milestones are done: one job from request to draft invoice, the dispatch board with moving, canceling and lending, and quotes, PDF files and card payment in test mode. The owner's dashboard and the load test come next.
+Four of five milestones are done: one job from request to draft invoice, the dispatch board with moving, canceling and lending, quotes, PDF files and card payment in test mode, and the owner's overview with a load test. The last one is the security check, the owner's guide and the demo.
 
 ## Run it
 
@@ -51,10 +51,22 @@ Open http://localhost:3000. The data script prints the accounts and their passwo
 
 ```
 npm test                 database rules, simultaneous changes, quotes, invoices, payments, PDF files, time zones
-npm run test:browser     the whole path, the board with mouse and keyboard, lending, payment, every role on every route
+npm run test:browser     the whole path, the board with mouse and keyboard, lending, payment, the overview, every role on every route
 ```
 
 The browser tests use Chromium from `npx playwright install chromium`, or the browser named in `CHROME_PATH`. Both start a database of their own and delete it afterwards. What they measured is in `test-results/logs`.
+
+Two more checks need the database with the full data. The first adds up every invoice line in Python and compares the result with the overview, for each month and for 120 moments of the next days. The second lets 71 people work at the same time while the website runs:
+
+```
+.venv\Scripts\python data/check_overview.py
+
+.venv\Scripts\pip install -r load/requirements.txt
+set DEMO_PASSWORD=...
+.venv\Scripts\locust -f load/locustfile.py --headless --host http://localhost:3000 -u 71 -r 1 -t 6m --reset-stats --only-summary
+```
+
+The company is closed on weekends, so nobody is late and the boards are empty then. Run both on a working day.
 
 ## How it works
 
@@ -68,6 +80,7 @@ The browser tests use Chromium from `npx playwright install chromium`, or the br
 - `008_lending.sql`: who works for which branch on which day, and what a branch may know about its people's work elsewhere.
 - `009_quotes.sql`: quotes with versions, sending and correcting invoices, and what makes a sent document unchangeable.
 - `010_payments.sql`: what a message from the card company may do, and why it can come twice, late or in the wrong order.
+- `011_overview.sql`: two indexes that let the overview read only this month's invoices and the open jobs.
 
 `src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in for people, and both check that list. A test compares it with the files in `src/app`. The third way in is `src/app/api/card-messages`, for the card company. It reads only what carries the right signature.
 
@@ -86,6 +99,7 @@ The reasons behind the larger choices are in `docs/decisions.md`.
 - Messages to customers are written to a list and not sent as emails.
 - Payment is by card only. A check or cash cannot be entered.
 - Customers cannot open an account themselves. The branch gives it to them.
-- The board refreshes every 3 seconds. It is not pushed.
+- The board refreshes every 3 seconds and the overview every minute. Nothing is pushed.
+- The load test ran on the same computer as the website and the database. The way through the internet comes on top of its times.
 - Fingers scroll the board and do not drag. On a phone or tablet, bookings are made and moved with the form.
 - On the night in November when the clock goes back, a time between 1 and 2 AM is read as the later one. The branches are closed then.

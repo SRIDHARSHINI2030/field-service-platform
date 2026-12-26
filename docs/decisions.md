@@ -38,6 +38,12 @@
 
 **PDF files are drawn from the saved document each time.** Because a sent document cannot change, the file is the same in every byte, so there is no second copy that could differ.
 
+**What the numbers on the overview mean.** Billed is what was sent to customers in the month, with tax and without canceled invoices, whether it is paid or not. A job is late when nobody has started it 15 minutes after the booked time, or when it runs past its booked end. Unpaid counts as old after 30 days. A month and a day begin at midnight of the branch, so an invoice sent at 11:30 PM in Nashville on the last evening of a month belongs to that month, although it is already the next month in Louisville.
+
+**The overview is calculated each time and never stored.** A stored total has to be corrected whenever an invoice is canceled, and one forgotten correction makes it wrong without anybody noticing. With the right indexes the sum over a month is fast enough.
+
+**Late jobs are looked up from the open jobs.** The first version went through the bookings of each branch, which are a quarter of a million rows, and took 200 ms of work in the database. Only a few hundred jobs are open at any time. Starting from those, with an index that holds nothing else, takes 6 ms.
+
 **Money in whole cents, labor by the minute.** Each line is rounded, then the tax is taken on the sum of the lines. The invoice adds up as printed.
 
 **SQL by hand.** The two rules are the heart of this project and have to be readable. A library that writes the SQL would hide them.
