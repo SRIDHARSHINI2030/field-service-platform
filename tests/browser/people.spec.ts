@@ -2,8 +2,9 @@
 // set tax and prices.
 
 import { expect, test, type Page } from "@playwright/test";
+import pg from "pg";
 import { report } from "../report.ts";
-import { DESK, openAs, password, PHONE } from "./helpers.ts";
+import { adminUrl, DESK, openAs, password, PHONE } from "./helpers.ts";
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
@@ -114,17 +115,29 @@ test("a phone call: new customer, new job, and an online account later", async (
 });
 
 test("a customer without an online account: quote accepted on the phone, invoice paid by check", async ({ browser }) => {
+  // Walter Hale has one job that waits and one that is finished.
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  const one = async (sql: string, values: unknown[]) => (await admin.query(sql, values)).rows[0].id as string;
+  const customer = await one("insert into customer (branch_id, name, phone, street, city) values (4, 'Walter Hale', '812 555 0144', '8 Bridge Street', 'Evansville') returning id", []);
+  const newJob = () => one("insert into job (branch_id, customer_id, kind_id) values (4, $1, 4) returning id", [customer]);
+  const waiting = await newJob();
+  const finished = await newJob();
+  await admin.query("insert into booking (branch_id, job_id, technician_id, starts_at, ends_at) select 4, $1, id, '2034-01-02 15:00Z', '2034-01-02 16:00Z' from technician where name = 'Technician C4'", [finished]);
+  await admin.query("update job set status = 'started', started_at = now() where id = $1", [finished]);
+  await admin.query("update job set status = 'finished', finished_at = now(), worked_minutes = 60, work_notes = 'Tightened the cover' where id = $1", [finished]);
+  await admin.end();
+
   const office = await openAs(browser, "dispatcher.a4");
-  // Customer B has a booked job with a draft quote, and a finished one with a draft invoice.
-  await office.goto("/search?q=Customer B4");
-  await office.getByRole("row", { name: /Booked/ }).first().getByRole("link").click();
+  await office.goto(`/jobs/${waiting}`);
+  await office.getByRole("button", { name: "Make a quote" }).click();
+  await office.getByRole("button", { name: "Save draft" }).click();
   await office.getByRole("button", { name: "Send to customer" }).click();
   await office.getByRole("button", { name: "Accepted on the phone" }).click();
-  await expect(office.getByText(/Quote 1, \$[\d,.]+, on the phone/)).toBeVisible();
+  await expect(office.getByText("Quote 1, $107.00, on the phone")).toBeVisible();
   await expect(office.getByRole("button", { name: "Accepted on the phone" })).toHaveCount(0);
 
-  await office.goto("/search?q=Customer B4");
-  await office.getByRole("row", { name: /Finished/ }).first().getByRole("link").click();
+  await office.goto(`/jobs/${finished}`);
   await office.getByRole("button", { name: "Send to customer" }).click();
   await office.getByRole("button", { name: "Paid without a card" }).click();
   await office.getByRole("button", { name: "Save payment" }).click();
