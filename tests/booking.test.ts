@@ -211,14 +211,14 @@ describe("the edges of a booking", () => {
     const local = (time: number) => Date.UTC(2032, 0, 5, 5) + time * HOUR;
     await as(db.web, key("a"), (client) => client.query(INSERT, [busy, technicians[2], new Date(local(10)), new Date(local(12))]));
     const offers = await as(db.web, key("a"), (client) =>
-      client.query("select day::text, starts::text from app.next_free($1, 120, '2032-01-05', 5)", [technicians[2]]));
+      client.query("select day::text, starts::text from app.next_free(1::smallint, $1, 120, '2032-01-05', 5)", [technicians[2]]));
     // 8:00 would run into 10:00 with the drive. After the job and the drive he is free from 12:30.
     expect(offers.rows.map((row) => `${row.day} ${row.starts}`)).toEqual([
       "2032-01-05 12:30:00", "2032-01-05 13:00:00", "2032-01-05 13:30:00", "2032-01-05 14:00:00", "2032-01-05 14:30:00",
     ]);
     await as(db.web, key("a"), (client) => client.query(INSERT, [others[0], technicians[2], new Date(local(12.5)), new Date(local(14.5))]));
     const later = await as(db.web, key("a"), (client) =>
-      client.query("select day::text, starts::text from app.next_free($1, 120, '2032-01-05', 2)", [technicians[2]]));
+      client.query("select day::text, starts::text from app.next_free(1::smallint, $1, 120, '2032-01-05', 2)", [technicians[2]]));
     expect(later.rows.map((row) => `${row.day} ${row.starts}`)).toEqual(["2032-01-05 15:00:00", "2032-01-06 08:00:00"]);
   });
 });

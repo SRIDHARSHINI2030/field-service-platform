@@ -15,7 +15,10 @@ interface Table {
   columns: string[];
 }
 
-const WITHOUT_BRANCH = ["branch", "job_kind", "part", "session"];
+// Loans belong to two branches. What each of them sees is tested in lending.test.ts.
+const WITHOUT_BRANCH = ["branch", "job_kind", "loan", "part", "session"];
+// Since technicians can be lent, a trigger checks the branch here. Also tested in lending.test.ts.
+const CHECKED_BY_TRIGGER = ["booking_technician_id_fkey"];
 const NOT_ALLOWED = "42501";
 
 let shipped: Database;
@@ -95,7 +98,7 @@ describe("the way the database is set up", () => {
         and exists (select from pg_attribute where attrelid = k.confrelid and attname = 'branch_id')
         and exists (select from pg_attribute where attrelid = k.conrelid and attname = 'branch_id')
         and not exists (select from pg_attribute where attrelid = k.conrelid and attname = 'branch_id' and attnum = any (k.conkey))`);
-    expect(rows).toEqual([]);
+    expect(rows.map((row) => row.conname)).toEqual(CHECKED_BY_TRIGGER);
   });
 });
 
