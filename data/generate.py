@@ -370,7 +370,7 @@ def load(db, company):
 def main():
     options = argparse.ArgumentParser(description="Fills an empty database with made-up work.")
     options.add_argument("--jobs", type=int, default=250_000)
-    options.add_argument("--today", type=date.fromisoformat, default=date.today())
+    options.add_argument("--today", type=date.fromisoformat, default=datetime.now(HEAD_OFFICE).date(), help="day in Louisville, for example 2026-12-28")
     options.add_argument("--time", type=lambda text: datetime.strptime(text, "%H:%M").time(), default=datetime.now(HEAD_OFFICE).time(), help="clock in Louisville, for example 13:10")
     options.add_argument("--seed", type=int, default=2026)
     given = options.parse_args()

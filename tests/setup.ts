@@ -25,6 +25,6 @@ export default async function setup(project: TestProject) {
   project.provide("webUrl", `postgres://fsp_web:${secret}@127.0.0.1:5447/start`);
   return async () => {
     await server.stop();
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
   };
 }

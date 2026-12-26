@@ -38,6 +38,6 @@ process.on("SIGTERM", async () => {
     await once(website, "exit");
   }
   await postgres.stop();
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
   process.exit(0);
 });
