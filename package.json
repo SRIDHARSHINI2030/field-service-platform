@@ -18,7 +18,10 @@
     "lint": "eslint .",
     "types": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "next build && playwright test"
+    "test:browser": "next build && playwright test",
+    "live:build": "npm run build && pip3 install --quiet --target .python -r data/requirements.txt",
+    "live": "node scripts/live.ts",
+    "test:live": "playwright test --config playwright.live.config.ts"
   },
   "dependencies": {
     "next": "16.5.3",

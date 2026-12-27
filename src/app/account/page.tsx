@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/header";
+import { isDemo } from "@/server/demo";
 import { forPage } from "@/server/page";
 import { PasswordForm } from "./password-form";
 
@@ -14,7 +15,7 @@ export default async function AccountPage() {
         <h1>Your account</h1>
         <p>{me.name}<br />{email}</p>
         <h2>Change your password</h2>
-        <PasswordForm email={email} />
+        {isDemo ? <p className="quiet">This is switched off in the demo, because all visitors share these accounts.</p> : <PasswordForm email={email} />}
       </main>
     </>
   );

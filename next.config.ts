@@ -10,6 +10,10 @@ const POLICY = [
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["pg", "pdfkit"],
+  // In the demo, the page of the stand-in for the card company has to be reachable for visitors.
+  async rewrites() {
+    return process.env.DEMO === "yes" ? [{ source: "/card/:id", destination: "http://127.0.0.1:4242/pay/:id" }] : [];
+  },
   async headers() {
     return [
       {

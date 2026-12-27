@@ -5,7 +5,7 @@ import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
 
 /** Starts PostgreSQL from the project's own packages, so that nothing has to be installed. */
-export async function startPostgres(folder: string, adminUrl: string, keep: boolean) {
+export async function startPostgres(folder: string, adminUrl: string, keep: boolean, more = "") {
   const url = new URL(adminUrl);
   const superuser = { user: "postgres", password: randomBytes(24).toString("hex") };
   const server = new EmbeddedPostgres({
@@ -35,7 +35,7 @@ export async function startPostgres(folder: string, adminUrl: string, keep: bool
     await client.connect();
     const admin = client.escapeIdentifier(url.username);
     const password = client.escapeLiteral(decodeURIComponent(url.password));
-    await client.query(`create role ${admin} login createrole createdb password ${password}`);
+    await client.query(`create role ${admin} login createrole createdb ${more} password ${password}`);
     await client.query(`create database ${client.escapeIdentifier(url.pathname.slice(1))} owner ${admin}`);
     await client.end();
   }

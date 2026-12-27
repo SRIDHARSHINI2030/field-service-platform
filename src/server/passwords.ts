@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as z from "zod";
 
-const COST = { N: 131_072, r: 8, p: 1 };
+// The small free server of the demo has neither the memory nor the time for the full cost, and its passwords are public.
+const COST = { N: process.env.DEMO === "yes" ? 16_384 : 131_072, r: 8, p: 1 };
 const LIMIT = 256 * 1024 * 1024;
 
 const derive = (password: string, salt: Buffer, length: number, cost: typeof COST) =>

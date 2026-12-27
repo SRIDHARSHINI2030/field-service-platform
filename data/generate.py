@@ -100,8 +100,8 @@ def cents(value):
     return int(Decimal(value).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def hash_password(password):
-    n, r, p, salt = 2**17, 8, 1, secrets.token_bytes(16)
+def hash_password(password, n=2**17):
+    r, p, salt = 8, 1, secrets.token_bytes(16)
     key = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=256 * 1024 * 1024)
     return f"scrypt${n}${r}${p}${base64.b64encode(salt).decode()}${base64.b64encode(key).decode()}"
 
@@ -373,6 +373,7 @@ def main():
     options.add_argument("--today", type=date.fromisoformat, default=datetime.now(HEAD_OFFICE).date(), help="day in Louisville, for example 2026-12-28")
     options.add_argument("--time", type=lambda text: datetime.strptime(text, "%H:%M").time(), default=datetime.now(HEAD_OFFICE).time(), help="clock in Louisville, for example 13:10")
     options.add_argument("--seed", type=int, default=2026)
+    options.add_argument("--demo", action="store_true", help="for the live demo: work today even on a weekend, and passwords that a small server can check")
     given = options.parse_args()
     started = time.perf_counter()
 
@@ -382,7 +383,7 @@ def main():
         password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(9)
         company = Company(db, random.Random(given.seed), given.today, given.time)
         whole = sum(TECHNICIANS.values())
-        company.add_people(hash_password(password), {b: max(20, given.jobs // JOBS_PER_CUSTOMER * n // whole) for b, n in TECHNICIANS.items()})
+        company.add_people(hash_password(password, 2**14 if given.demo else 2**17), {b: max(20, given.jobs // JOBS_PER_CUSTOMER * n // whole) for b, n in TECHNICIANS.items()})
 
         day = given.today - timedelta(days=1)
         while company.ids["job"] < given.jobs:
@@ -394,7 +395,7 @@ def main():
         company.add_loans()
         for ahead, share in enumerate((0.8, 0.6, 0.45, 0.3, 0.2, 0.1, 0.1)):
             day = given.today + timedelta(days=ahead)
-            if day.weekday() < 5:
+            if day.weekday() < 5 or (given.demo and ahead == 0):
                 for branch, technician, clock, kind in list(company.plan_day(day, share)):
                     # The home branch keeps only the first hours of a technician it has lent.
                     if clock < 600 or not company.is_lent(technician[0], day):

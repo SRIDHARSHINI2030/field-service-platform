@@ -11,7 +11,8 @@ interface Session {
   amount_total: number; currency: string; client_reference_id: string | null; success_url: string; cancel_url: string; url: string | null;
   created: number; expires_at: number; livemode: false; name: string; onlyCard: boolean;
 }
-interface Options { port: number; key: string; secret: string; website: string }
+/** pages is where a visitor finds the payment pages, when that is not this computer. */
+interface Options { port: number; key: string; secret: string; website: string; pages?: string }
 
 // Stripe answers 400 for a setting it does not know. So does this, or a mistake would only show there.
 const KNOWN = [
@@ -29,7 +30,7 @@ async function bodyOf(request: IncomingMessage) {
   return text;
 }
 
-export function startStandIn({ port, key, secret, website }: Options) {
+export function startStandIn({ port, key, secret, website, pages = `http://127.0.0.1:${port}/pay` }: Options) {
   const sessions = new Map<string, Session>();
   const answers = new Map<string, { asked: string; session?: Session }>();
   // Tests can hold the messages back and send them later, more than once and in another order.
@@ -82,7 +83,7 @@ export function startStandIn({ port, key, secret, website }: Options) {
     const id = newId("cs");
     entry.session = {
       id, object: "checkout.session", status: "open", payment_status: "unpaid", payment_intent: null, amount_total: amount, currency: form.get("line_items[0][price_data][currency]")!,
-      client_reference_id: form.get("client_reference_id"), success_url: form.get("success_url")!, cancel_url: form.get("cancel_url")!, url: `http://127.0.0.1:${port}/pay/${id}`,
+      client_reference_id: form.get("client_reference_id"), success_url: form.get("success_url")!, cancel_url: form.get("cancel_url")!, url: `${pages}/${id}`,
       created: seconds(), expires_at: seconds() + 86_400, livemode: false, name: form.get("line_items[0][price_data][product_data][name]")!,
       onlyCard: form.get("wallet_options[link][display]") === "never",
     };
@@ -99,7 +100,7 @@ export function startStandIn({ port, key, secret, website }: Options) {
          <p><a href="${escape(session.cancel_url)}">Go back without paying</a></p>`;
     response.writeHead(session ? 200 : 404, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
       <title>Stand-in for the card company</title><style>body{font:16px/1.5 Arial,sans-serif;max-width:480px;margin:40px auto;padding:0 16px}p.about{padding:12px;border:2px dashed #59626d}button{display:block;width:100%;min-height:44px;margin:0 0 12px;font:inherit}h1{font-size:1.4rem}</style>
-      <p class="about">Stand-in for the card company, for tests on this computer. There is no card and no money here.</p>${inside}</html>`);
+      <p class="about">Stand-in for the card company, for tests. There is no card and no money here.</p>${inside}</html>`);
   }
 
   const server = createServer(async (request, response) => {

@@ -20,6 +20,9 @@ jobs:
       - run: npm run types
       - run: npm test
       - run: npm run test:browser
+      - run: npm run live:build && npm run test:live
+        env:
+          DEMO: "yes"
       - run: npm audit --omit=dev --audit-level=high
       - uses: actions/upload-artifact@v6
         if: always()
