@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { doors } from "@/server/demo";
+import { doors, isDemo } from "@/server/demo";
 import { whoIsSignedIn } from "@/server/session";
 import { DemoDoors } from "./demo-doors";
 import { SignInForm } from "./sign-in-form";
 
-export const metadata: Metadata = { title: "Sign in" };
+// What people see when somebody sends them the address of the demo.
+const description = "Booking, dispatch, invoicing and card payment for a company with five branches. Choose a role to look around, no account needed. All data is made up.";
+export const metadata: Metadata = isDemo
+  ? { metadataBase: new URL(process.env.RENDER_EXTERNAL_URL ?? "http://localhost:3000"), title: { absolute: "Live demo: Field Service Platform" }, description, openGraph: { title: "Live demo: Field Service Platform", description, type: "website" } }
+  : { title: "Sign in" };
 
 export default async function SignIn() {
   if (await whoIsSignedIn()) redirect("/");

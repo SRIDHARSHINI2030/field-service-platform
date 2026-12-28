@@ -9,6 +9,7 @@ This branch, `live-demo`, is the platform of `main` with a mode in which strange
 - The first page has a button for each role. A button signs in with a normal account through the normal sign-in. There is no second way in.
 - A notice on every page says that company and data are made up, that all visitors share them, and that nobody should enter real names or numbers.
 - Changing a password, and changing or turning off an account that is already there, is switched off. Otherwise the first visitor could lock out all the others. Adding people still works.
+- The address has a title, a short description and a picture of the board, for people to whom somebody sends the link.
 - Card payment uses the stand-in for the card company. Its page appears under `/card/` and takes no card.
 - Passwords are stored with a cheaper setting, because they stand on the first page anyway and the free server is small.
 

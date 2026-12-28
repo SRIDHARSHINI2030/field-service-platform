@@ -28,6 +28,16 @@ test("the first page is usable on a phone and without a mouse", async ({ browser
   await expect(page).toHaveURL("/board");
 });
 
+test("somebody who gets the address sent sees what it is", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Live demo: Field Service Platform");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /no account needed/);
+  const picture = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const answer = await request.get(new URL(picture!).pathname);
+  expect(answer.status()).toBe(200);
+  expect(answer.headers()["content-type"]).toBe("image/png");
+});
+
 test("the customer pays an invoice on the page of the stand-in", async ({ browser }) => {
   const page = await openAs(browser, "Customer", PHONE);
   await page.getByRole("link", { name: /^Invoice/ }).and(page.locator("li", { hasText: "to pay by" }).getByRole("link")).first().click();
