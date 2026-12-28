@@ -36,7 +36,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           {found.map((customer) => (
             <li key={customer.customerId} className="card">
               <strong><Link href={`/customers/${customer.customerId}`}>{customer.name}</Link></strong>
-              <br />{customer.street}, {customer.city}, {customer.phone}
+              <br />{customer.street}, {customer.city}, {customer.phones.join(" or ")}
               {customer.jobs.length === 0 ? <p className="quiet" style={{ margin: "8px 0 0" }}>No jobs yet</p> : (
                 <table className={styles.jobs}>
                   <colgroup><col style={{ width: "48%" }} /><col style={{ width: "20%" }} /><col /></colgroup>

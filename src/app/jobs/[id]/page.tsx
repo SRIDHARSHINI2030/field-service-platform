@@ -4,6 +4,7 @@ import { Header } from "@/components/header";
 import { showDay, showMinutes, showTime } from "@/lib/show";
 import { STATUS } from "@/lib/status";
 import { invoicesOfJob, quotesOfJob } from "@/server/documents";
+import { PHONES } from "@/server/phones";
 import { forPage, toId } from "@/server/page";
 import { Invoices, Quotes } from "./papers";
 import { Reopen } from "./reopen";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Job" };
 
 interface Job {
   id: number; branchId: number; number: number; kind: string; status: string; details: string; workNotes: string | null; workedMinutes: number | null;
-  customerId: number; customer: string; phone: string; street: string; city: string;
+  customerId: number; customer: string; phones: string[]; street: string; city: string;
   technician: string | null; bookedDay: string | null; starts: string | null; ends: string | null;
 }
 
@@ -27,7 +28,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const { me, data } = await forPage("PAGE /jobs/[id]", async (db) => {
     const job = await db.query<Job>(
       `select j.id, j.branch_id as "branchId", j.number, k.name as kind, j.status, j.details, j.work_notes as "workNotes", j.worked_minutes as "workedMinutes",
-              c.id as "customerId", c.name as customer, c.phone, c.street, c.city, t.name as technician,
+              c.id as "customerId", c.name as customer, ${PHONES}, c.street, c.city, t.name as technician,
               (b.starts_at at time zone r.time_zone)::date as "bookedDay",
               to_char(b.starts_at at time zone r.time_zone, 'HH24:MI') as starts, to_char(b.ends_at at time zone r.time_zone, 'HH24:MI') as ends
        from job j
@@ -72,7 +73,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </div>
 
         <h2>Customer</h2>
-        <p><Link href={`/customers/${job.customerId}`}>{job.customer}</Link><br />{job.street}, {job.city}<br />{job.phone}</p>
+        <p><Link href={`/customers/${job.customerId}`}>{job.customer}</Link><br />{job.street}, {job.city}<br />{job.phones.join(" or ")}</p>
         {job.details && <p>“{job.details}”</p>}
 
         {job.technician && (

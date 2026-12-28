@@ -96,7 +96,7 @@ The company is closed on weekends, so nobody is late and the boards are empty th
 - `012_accounts.sql`: sign-in links, the limit on wrong passwords, and who looks after whose account.
 - `013_settings.sql`: tax, prices and parts, and a list of who changed them.
 - `014_by_phone.sql`: what the office writes down for customers without an online account: answers to quotes, checks, cash and bank transfers.
-- `015_second_phone_add.sql` and `016_second_phone_fill.sql`: the first of three releases that move the phone numbers into a table of their own, without a pause.
+- `015_second_phone_add.sql` and `016_second_phone_fill.sql`: the phone numbers move into a table of their own, over three releases and without a pause.
 
 `src/server/permissions.ts` lists who may open which page and use which route. `src/server/page.ts` and `src/server/action.ts` are the only two ways in for people, and both check that list. A test compares it with the files in `src/app`. The third way in is `src/app/api/card-messages`, for the card company. It reads only what carries the right signature.
 

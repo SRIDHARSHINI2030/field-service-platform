@@ -5,6 +5,7 @@ import { MakeLink } from "@/components/link-box";
 import { showDate } from "@/lib/show";
 import { STATUS } from "@/lib/status";
 import { forPage, toId } from "@/server/page";
+import { PHONES } from "@/server/phones";
 import type { Customer } from "../customer-form";
 import { ChangeCustomer } from "./change-customer";
 
@@ -15,8 +16,8 @@ const SHOWN = 50;
 export default async function CustomerPage({ params }: PageProps<"/customers/[id]">) {
   const id = toId((await params).id);
   const { me, data } = await forPage("PAGE /customers/[id]", async (db) => {
-    const customer = (await db.query<Customer & { id: number; branch: string; hasPassword: boolean | null }>(
-      `select c.id, c.name, c.phone, c.street, c.city, b.name as branch, u.email, u.has_password as "hasPassword"
+    const customer = (await db.query<Omit<Customer, "phone" | "secondPhone"> & { id: number; phones: string[]; branch: string; hasPassword: boolean | null }>(
+      `select c.id, c.name, ${PHONES}, c.street, c.city, b.name as branch, u.email, u.has_password as "hasPassword"
        from customer c join branch b on b.id = c.branch_id left join app_user u on u.id = c.user_id where c.id = $1`,
       [id],
     )).rows[0];
@@ -37,12 +38,12 @@ export default async function CustomerPage({ params }: PageProps<"/customers/[id
       <Header me={me} />
       <main style={{ maxWidth: 760 }}>
         <h1>{customer.name}</h1>
-        <p>{customer.street}, {customer.city}<br />{customer.phone}<br /><span className="quiet">Customer in {customer.branch}. {account}</span></p>
+        <p>{customer.street}, {customer.city}<br />{customer.phones.join(" or ")}<br /><span className="quiet">Customer in {customer.branch}. {account}</span></p>
         {canWrite && (
           <div className="chips">
             <Link className="button" href={`/customers/${customer.id}/new-job`}>New job</Link>
             {customer.email && <MakeLink to={`/api/customers/${customer.id}/link`} name={customer.name} />}
-            <ChangeCustomer id={customer.id} customer={customer} />
+            <ChangeCustomer id={customer.id} customer={{ ...customer, phone: customer.phones[0] ?? "", secondPhone: customer.phones[1] ?? "" }} />
           </div>
         )}
 

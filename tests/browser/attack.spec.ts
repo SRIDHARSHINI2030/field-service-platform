@@ -124,7 +124,7 @@ test("text that looks like a program is shown as text, everywhere it appears", a
   const office = await openAs(browser, "dispatcher.a1", DESK);
   await office.goto("/customers/new");
   await office.getByLabel("Name").fill(evil);
-  await office.getByLabel("Phone").fill("502 555 0166");
+  await office.getByLabel("Phone", { exact: true }).fill("502 555 0166");
   await office.getByLabel("Street and number").fill(`javascript:window.broken=1`);
   await office.getByLabel("City").fill(evil);
   await office.getByRole("button", { name: "Save" }).click();

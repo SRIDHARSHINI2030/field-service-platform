@@ -9,7 +9,7 @@ const phoneNumber = z.string().trim().regex(/^[\d ()+.-]{7,25}$/, "Enter a phone
 export const customerForm = z.object({
   name: personName,
   phone: phoneNumber,
-  // The form of the next version sends this one. It may arrive here while both versions are in use.
+  // A form of the version before does not send this one. Then the number stays as it is.
   secondPhone: z.union([z.literal(""), phoneNumber]).optional(),
   street: z.string().trim().min(1, "Enter the street and number.").max(200, "Please keep it under 200 characters."),
   city: z.string().trim().min(1, "Enter the city.").max(100, "Please keep it under 100 characters."),

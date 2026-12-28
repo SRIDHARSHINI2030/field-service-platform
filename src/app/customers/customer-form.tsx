@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { Fault, faulty } from "@/components/fault";
 import { useSend } from "@/components/use-send";
 
-export interface Customer { name: string; phone: string; street: string; city: string; email: string | null }
+export interface Customer { name: string; phone: string; secondPhone: string; street: string; city: string; email: string | null }
 
-const FIELDS = [["name", "Name", "text", 100], ["phone", "Phone", "tel", 25], ["street", "Street and number", "text", 200], ["city", "City", "text", 100], ["email", "Email", "email", 200]] as const;
+const FIELDS = [["name", "Name", "text", 100], ["phone", "Phone", "tel", 25], ["secondPhone", "Second phone, can stay empty", "tel", 25], ["street", "Street and number", "text", 200], ["city", "City", "text", 100], ["email", "Email", "email", 200]] as const;
 
 /** For a new customer without "id", otherwise to change one. */
 export function CustomerForm({ id, customer, done }: { id?: number; customer?: Customer; done?: () => void }) {

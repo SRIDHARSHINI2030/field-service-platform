@@ -78,7 +78,8 @@ test("a phone call: new customer, new job, and an online account later", async (
   await office.getByRole("button", { name: "Save" }).click();
   for (const text of ["Enter the name.", "Enter a phone number.", "Enter the street and number.", "Enter the city."]) await expect(office.getByText(text)).toBeVisible();
   await office.getByLabel("Name").fill("Ida Reed");
-  await office.getByLabel("Phone").fill("(615) 555-0177");
+  await office.getByLabel("Phone", { exact: true }).fill("(615) 555-0177");
+  await office.getByLabel("Second phone").fill("615 555 0188");
   await office.getByLabel("Street and number").fill("5 Mill Road");
   await office.getByLabel("City").fill("Nashville, TN 37201");
   await office.getByRole("button", { name: "Save" }).click();
@@ -91,12 +92,13 @@ test("a phone call: new customer, new job, and an online account later", async (
   await office.getByRole("button", { name: "Save job" }).click();
   await office.getByRole("link", { name: /J-\d+, Blower motor/ }).click();
   await expect(office.getByText("“Hums and stops after a minute”")).toBeVisible();
+  await expect(office.getByText("(615) 555-0177 or 615 555 0188")).toBeVisible();
   await expect(office.getByRole("row", { name: /Request came in.*Dispatcher A2/ })).toBeVisible();
   await office.getByRole("link", { name: "Show on the board" }).click();
   await expect(office.getByText("Ida Reed").first()).toBeVisible();
 
   // However the number is typed, it is the one that was saved as (615) 555-0177.
-  for (const typed of ["6155550177", "615.555.0177", "555 0177"]) {
+  for (const typed of ["6155550177", "615.555.0177", "555 0177", "6155550188", "ida 0188"]) {
     await office.goto(`/search?q=${encodeURIComponent(typed)}`);
     await expect(office.getByRole("link", { name: "Ida Reed" }), typed).toBeVisible();
   }
