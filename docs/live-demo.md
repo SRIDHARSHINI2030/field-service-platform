@@ -1,5 +1,7 @@
 # The live demo
 
+https://tamberwick-field-service.onrender.com
+
 This branch, `live-demo`, is the platform of `main` with a mode in which strangers can look around. `main` stays the version a company would run.
 
 ## What is different
@@ -33,7 +35,14 @@ A database that holds tables which the demo did not make is refused, and nothing
 | Start | `node scripts/live.ts` |
 | `DEMO` | `yes` |
 | `SECURE_COOKIE` | `yes` |
+| `PROXIES` | `3` |
 | `DATABASE_ADMIN_URL` | the address from the database host, kept only there |
+
+`PROXIES` was found at the real address. With `1`, seven wrong passwords in a row were not stopped, because the last address in the list belongs to the host and changes. With `3`, the sixth try is refused, an address made up by the visitor does not help, and a visitor from another network can still sign in to the same account.
+
+The website runs at Render, free web service in Ohio, and the database at Neon, free PostgreSQL 18 in the same region.
+
+Measured there on December 28, 2026: 20 seconds from the start to the website being ready, with 6,612 jobs made new in that time. After 19 quiet minutes the host had put it to sleep, and the first page stood 16 seconds after the call. Pages came in 0.3 to 0.4 seconds, called from India while the server is in Ohio.
 
 ## Tests
 
