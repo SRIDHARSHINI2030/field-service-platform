@@ -57,10 +57,10 @@ export async function fillDatabase(admin: pg.Client, passwordHash = "none"): Pro
     for (const [i, letter] of ["A", "B"].entries()) {
       const user = await addPerson("customer", branch, `Customer ${letter}${branch}`);
       const { rows } = await admin.query(
-        `insert into customer (branch_id, user_id, name, phone, street, city)
-         values ($1, $2, $3, '502 555 0100', $4, 'Testville') returning id`,
+        "insert into customer (branch_id, user_id, name, street, city) values ($1, $2, $3, $4, 'Testville') returning id",
         [branch, user, `Customer ${letter}${branch}`, `${branch}${i} Main Street`],
       );
+      await admin.query("insert into customer_phone (branch_id, customer_id, place, number) values ($1, $2, 1, '502 555 0100')", [branch, rows[0].id]);
       // One job waits, one is booked, one is finished with a part and so has an invoice.
       for (let n = 0; n < 3; n++) {
         const job = await admin.query("insert into job (branch_id, customer_id, kind_id, details) values ($1, $2, 1, 'Cold') returning id", [branch, rows[0].id]);
@@ -99,8 +99,8 @@ export async function fillDatabase(admin: pg.Client, passwordHash = "none"): Pro
   return people;
 }
 
-/** An empty database of its own for one test file, migrated and filled. */
-export async function newDatabase(adminUrl: string, webUrl: string, name: string) {
+/** An empty database of its own for one test file, migrated and filled. "files" is another folder with changes than db/. */
+export async function newDatabase(adminUrl: string, webUrl: string, name: string, files?: string) {
   const start = new pg.Client({ connectionString: adminUrl });
   await start.connect();
   await start.query(`create database ${name}`);
@@ -109,7 +109,7 @@ export async function newDatabase(adminUrl: string, webUrl: string, name: string
   const [adminHere, webHere] = [adminUrl, webUrl].map((url) => url.replace(/\/start$/, `/${name}`)) as [string, string];
   const log = console.log;
   console.log = () => {};
-  await migrate(adminHere, webHere);
+  await migrate(adminHere, webHere, files);
   console.log = log;
 
   const admin = new pg.Client({ connectionString: adminHere });

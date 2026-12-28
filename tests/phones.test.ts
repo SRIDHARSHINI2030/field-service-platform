@@ -1,16 +1,27 @@
-// The phone numbers move from a column into a table while two versions of the website are in use.
+// The phone numbers moved from a column into a table while two versions of the website were in use. This goes through
+// the three releases again: the database starts as it was before the last one.
 
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import pg from "pg";
-import { afterAll, beforeAll, expect, inject, test } from "vitest";
+import { afterAll, beforeAll, expect, inject, test, vi } from "vitest";
+import { migrate } from "../scripts/migrate.ts";
 import { as, newDatabase } from "./fixture.ts";
 import { report } from "./report.ts";
 
 let db: Awaited<ReturnType<typeof newDatabase>>;
+let folder: string;
+const [adminUrl, webUrl] = [inject("adminUrl"), inject("webUrl")].map((url) => url.replace(/\/start$/, "/phones")) as [string, string];
 beforeAll(async () => {
-  db = await newDatabase(inject("adminUrl"), inject("webUrl"), "phones");
+  folder = mkdtempSync(join(tmpdir(), "fsp-phones-"));
+  cpSync("db", folder, { recursive: true, filter: (file) => !file.includes("017_") });
+  db = await newDatabase(inject("adminUrl"), inject("webUrl"), "phones", folder);
 });
-afterAll(() => db.close());
+afterAll(async () => {
+  rmSync(folder, { recursive: true, force: true });
+  await db.close();
+});
 
 const office = (sql: string, values: unknown[]) => as(db.web, db.person("dispatcher", 1).key, (client) => client.query(sql, values));
 const oldVersion = (id: number, phone: string) => office("update customer set phone = $2 where id = $1", [id, phone]);
@@ -41,7 +52,7 @@ test("the table is filled while the website goes on writing, and no change is lo
   await db.admin.query("delete from customer_phone");
   const ids = (await db.admin.query<{ id: number }>("select id from customer where street like '%Oak Street' order by random() limit 400")).rows.map((row) => row.id);
 
-  const filling = new pg.Client({ connectionString: inject("adminUrl").replace(/\/start$/, "/phones") });
+  const filling = new pg.Client({ connectionString: adminUrl });
   await filling.connect();
   let longest = 0;
   const write = async (from: number) => {
@@ -68,4 +79,41 @@ test("both versions change the same few customers at the same moment", async () 
   await Promise.all([0, 1, 2, 3, 4, 5].map(write));
   expect(await different()).toBe(0);
   report("phones", "600 changes to the same 5 customers, half of them by each version: column and table are the same afterwards");
+});
+
+test("a number that is only in the column keeps the column where it is", async () => {
+  const { id } = (await db.admin.query("select id from customer where branch_id = 1 order by id limit 1")).rows[0];
+  const { number } = (await db.admin.query("delete from customer_phone where customer_id = $1 returning number", [id])).rows[0];
+  await expect(migrate(adminUrl, webUrl)).rejects.toThrow("017_second_phone_column_gone.sql failed");
+  expect(await both(id)).toEqual({ column: number, table: null });
+  await db.admin.query("insert into customer_phone (branch_id, customer_id, place, number) values (1, $1, 1, $2)", [id, number]);
+});
+
+test("the column goes while the website goes on writing, and no change is lost or refused", async () => {
+  const ids = (await db.admin.query<{ id: number }>("select id from customer where street like '%Oak Street' order by id limit 400")).rows.map((row) => row.id);
+  let going = true;
+  let longest = 0;
+  const last = new Map<number, string>();
+  const write = async (person: number) => {
+    for (let i = person; going; i += 4) {
+      const [id, phone] = [ids[i % ids.length]!, `502 555 ${2000 + (i % 7000)}`];
+      const start = performance.now();
+      await newVersion(id, phone);
+      longest = Math.max(longest, performance.now() - start);
+      last.set(id, phone);
+    }
+  };
+  const writing = [0, 1, 2, 3].map(write);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  await migrate(adminUrl, webUrl);
+  vi.restoreAllMocks();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  going = false;
+  await Promise.all(writing);
+
+  expect((await db.admin.query("select 1 from information_schema.columns where table_name = 'customer' and column_name = 'phone'")).rowCount).toBe(0);
+  const now = new Map((await db.admin.query("select customer_id as id, number from customer_phone where place = 1")).rows.map((row) => [row.id, row.number]));
+  for (const [id, phone] of last) expect(now.get(id)).toBe(phone);
+  report("phones", `The column goes while ${last.size} customers get a new number: none lost or refused, and nobody waited longer than ${Math.round(longest)} ms`);
 });

@@ -14,8 +14,8 @@ await web.connect();
 for (const email of ["dispatcher1.louisville@example.com", "owner@example.com"]) {
   // What people type: a full name, a part of a street, a phone number, a job number, and a word that is nowhere.
   const { rows } = await admin.query<{ texts: string[] }>(
-    `select array[c.name, split_part(c.street, ' ', 1) || ' ' || split_part(c.street, ' ', 2), replace(c.phone, ' ', ''), 'J-' || j.number, 'zzqx'] as texts
-     from job j join customer c on c.id = j.customer_id
+    `select array[c.name, split_part(c.street, ' ', 1) || ' ' || split_part(c.street, ' ', 2), replace(p.number, ' ', ''), 'J-' || j.number, 'zzqx'] as texts
+     from job j join customer c on c.id = j.customer_id join customer_phone p on p.customer_id = c.id and p.place = 1
      where j.id % 4001 = 7 and j.branch_id = 1 limit ${RUNS / 5}`,
   );
   const texts = rows.flatMap((row) => row.texts);

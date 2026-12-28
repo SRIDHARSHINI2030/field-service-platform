@@ -241,7 +241,7 @@ describe("staff", () => {
 describe("customers", () => {
   test("a dispatcher writes down a customer and a job from a phone call, for the own branch only", async () => {
     const dispatcher = db.person("dispatcher", 1);
-    const add = (branch: number) => by<{ id: number }>(dispatcher, "insert into customer (branch_id, name, phone, street, city) values ($1, 'Ida Reed', '502 555 0177', '5 Mill Road', 'Testville') returning id", [branch]);
+    const add = (branch: number) => by<{ id: number }>(dispatcher, "insert into customer (branch_id, name, street, city) values ($1, 'Ida Reed', '5 Mill Road', 'Testville') returning id", [branch]);
     const [customer] = await add(1);
     await expect(add(2)).rejects.toMatchObject({ code: "42501" });
     await by(dispatcher, "select app.set_customer_email($1, 'ida@example.com')", [customer!.id]);

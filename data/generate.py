@@ -128,6 +128,7 @@ class Company:
         self.rows = {name: [] for name in COLUMNS}
         self.ids = dict.fromkeys(COLUMNS, 0)
         self.zones, self.staff, self.lent, self.names = {}, {}, {}, {}
+        self.phones, self.second = [], random.Random("second numbers")
 
     def add(self, table, *values):
         self.ids[table] += 1
@@ -160,7 +161,12 @@ class Company:
                 # Two customers in each branch can sign in. The others would get their account by mail.
                 user = self.add("app_user", branch, "customer", person, f"customer{i + 1}.{at}", password_hash) if i < 2 else None
                 street = f"{self.rng.randint(1, 1999)} {self.rng.choice(STREETS)} {self.rng.choice(WAYS)}"
-                customers.append(self.add("customer", branch, user, person, f"502 555 01{self.rng.randint(0, 99):02}", street, city))
+                number = f"502 555 01{self.rng.randint(0, 99):02}"
+                customers.append(self.add("customer", branch, user, person, street, city))
+                self.phones.append((branch, customers[-1], 1, number))
+                # One in four has a second number. It has a dice of its own, so that everything else stays as it was.
+                if self.second.random() < 0.25:
+                    self.phones.append((branch, customers[-1], 2, f"502 555 01{self.second.randint(0, 99):02}"))
                 self.names[customers[-1]] = person
             self.staff[branch] = (dispatchers, technicians, customers)
 
@@ -323,7 +329,7 @@ class Company:
 COLUMNS = {
     "app_user": "branch_id, role, name, email, password_hash",
     "technician": "branch_id, user_id, name",
-    "customer": "branch_id, user_id, name, phone, street, city",
+    "customer": "branch_id, user_id, name, street, city",
     "loan": "technician_id, home_branch_id, to_branch_id, first_day, last_day",
     "job": "branch_id, customer_id, kind_id, status, urgent, details, wanted_on, wanted_part, planned_minutes, requested_at, started_at, finished_at, worked_minutes, work_notes",
     "booking": "branch_id, job_id, technician_id, state, starts_at, ends_at, free_at",
@@ -355,10 +361,8 @@ def load(db, company):
     for table, columns in COLUMNS.items():
         columns += ", number" if table in NUMBERED else ""
         # The triggers would write numbers, history and invoices a second time. The booking rule is
-        # not a trigger and stays on, so data with an overlap cannot be loaded. For the customers they stay on, too:
-        # they carry the phone numbers into their own table.
-        switch = "enable" if table == "customer" else "disable"
-        db.execute(f"alter table {table} {switch} trigger user")
+        # not a trigger and stays on, so data with an overlap cannot be loaded.
+        db.execute(f"alter table {table} disable trigger user")
         with db.cursor().copy(f"copy {table} (id, {columns}) from stdin") as copy:
             # The history and the messages are numbered in the order of time, like in real life.
             rows = company.rows[table]
@@ -367,6 +371,9 @@ def load(db, company):
         db.execute(f"alter table {table} enable trigger user")
         if company.ids[table]:
             db.execute(f"select setval(pg_get_serial_sequence('{table}', 'id'), {company.ids[table]})")
+    with db.cursor().copy("copy customer_phone (branch_id, customer_id, place, number) from stdin") as copy:
+        for row in company.phones:
+            copy.write_row(row)
 
 
 def main():
