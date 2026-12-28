@@ -119,6 +119,14 @@ docker run --env-file .env -p 3000:3000 website
 
 The image holds the website and the changes to the tables. It runs without administrator rights and never writes to its own disk. `/api/alive` says that this copy still answers, `/api/ready` that it has reached the database and may get visitors. When it is told to stop, it finishes the requests that are open.
 
+For a release without a break, tell the build which version it makes and which one is running until now:
+
+```
+docker build -t website:2 --build-arg VERSION=2 --build-arg BEFORE=website:1 .
+```
+
+Every script of a page then has `?dpl=2` behind its address. While both versions are running, send these requests to version 2 and those with another number to version 1.
+
 ## Limits
 
 - The database trusts the website once, at sign-in. After that every request must come with a live session.

@@ -22,6 +22,8 @@ const config: NextConfig = {
           // Browsers follow this one only when the page came over https.
           { key: "Strict-Transport-Security", value: "max-age=63072000" },
           { key: "Content-Security-Policy", value: POLICY },
+          // Which version has answered, for measuring a release.
+          ...(process.env.NEXT_DEPLOYMENT_ID ? [{ key: "X-Version", value: process.env.NEXT_DEPLOYMENT_ID }] : []),
         ],
       },
       { source: "/icon.svg", headers: [{ key: "Content-Type", value: "image/svg+xml; charset=utf-8" }] },
