@@ -373,12 +373,17 @@ def main():
     options.add_argument("--today", type=date.fromisoformat, default=datetime.now(HEAD_OFFICE).date(), help="day in Louisville, for example 2026-12-28")
     options.add_argument("--time", type=lambda text: datetime.strptime(text, "%H:%M").time(), default=datetime.now(HEAD_OFFICE).time(), help="clock in Louisville, for example 13:10")
     options.add_argument("--seed", type=int, default=2026)
+    options.add_argument("--if-empty", action="store_true", help="a database that already has data is no mistake")
     given = options.parse_args()
     started = time.perf_counter()
 
     with psycopg.connect(admin_url()) as db:
         if db.execute("select exists (select from app_user)").fetchone()[0]:
-            sys.exit("This database already has data in it. Nothing was changed.")
+            message = "This database already has data in it. Nothing was changed."
+            if given.if_empty:
+                print(message)
+                return
+            sys.exit(message)
         password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(9)
         company = Company(db, random.Random(given.seed), given.today, given.time)
         whole = sum(TECHNICIANS.values())
