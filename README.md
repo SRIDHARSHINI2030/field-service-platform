@@ -109,6 +109,16 @@ The reasons behind the larger choices are in `docs/decisions.md`. How the websit
 
 Set `SECURE_COOKIE=yes` and `PROXIES` in `.env`, serve the website over https behind the proxy of your host, and use a PostgreSQL 18 of its own. `npm run migrate` brings the database up to date and can be run as often as you like. Backups are a matter of the host.
 
+## In a container
+
+```
+docker build -t website .
+docker run --env-file .env website node scripts/migrate.ts
+docker run --env-file .env -p 3000:3000 website
+```
+
+The image holds the website and the changes to the tables. It runs without administrator rights and never writes to its own disk. `/api/alive` says that this copy still answers, `/api/ready` that it has reached the database and may get visitors. When it is told to stop, it finishes the requests that are open.
+
 ## Limits
 
 - The database trusts the website once, at sign-in. After that every request must come with a live session.

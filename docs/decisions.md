@@ -67,3 +67,7 @@
 **TypeScript 6.0.3, not 7.** The code checker that comes with Next.js 16.5 accepts versions below 6.1.
 
 **The board asks every 3 seconds.** A permanent connection would be faster, but free and serverless hosting closes it. The brief asks for 5 seconds.
+
+**A change to the tables steps aside.** A change that needs a table for itself has to wait for the queries that use it, and every new query then waits behind the change. One slow report could stop the whole website that way. So a change gives up after two seconds, lets the others through and tries again a second later. In the test a query runs for six seconds, and nobody else waits longer than two.
+
+**Ready once, ready for good.** A new copy of the website says that it is ready after the database has answered it the first time, and does not ask again. If the database is gone, it is gone for every copy. Taking all of them away would only replace the website's own message with an empty page.

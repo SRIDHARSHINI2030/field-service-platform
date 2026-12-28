@@ -1,0 +1,14 @@
+.git
+.github
+.next
+.env
+.database
+.venv
+node_modules
+test-results
+playwright-report
+docs
+data
+load
+tests
+Dockerfile

@@ -9,6 +9,8 @@ const POLICY = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // The container gets a small copy of the website with only the packages it uses.
+  output: process.env.SMALL_COPY === "yes" ? "standalone" : undefined,
   serverExternalPackages: ["pg", "pdfkit"],
   async headers() {
     return [
