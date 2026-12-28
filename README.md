@@ -2,6 +2,8 @@
 
 Booking, dispatch and invoicing for a heating and cooling company with five branches. A customer asks for a visit, the office sends a quote, a dispatcher gives the job to a technician, the technician finishes it on a phone, and the customer pays the invoice by card.
 
+**Live demo: https://tamberwick-field-service.onrender.com** Choose a role with one button, no account needed. It runs on a free server that sleeps when nobody is there, so the first page can take about a minute. The branch `live-demo` says how it works.
+
 Self-directed work to a simulated client brief. Tamberwick Heating and Cooling is a made-up company and all data is generated.
 
 These things are settled in the database and not left to the website's code:
