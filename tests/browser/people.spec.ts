@@ -117,6 +117,20 @@ test("a phone call: new customer, new job, and an online account later", async (
   report("browser", "Phone call through the website: new customer, job on the board, online account with a link: passed");
 });
 
+test("a second number is kept if it is sent, stays if it is not, and goes if it is empty", async ({ browser, baseURL }) => {
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  const one = async (sql: string, values: unknown[] = []) => (await admin.query(sql, values)).rows[0];
+  const office = await openAs(browser, "dispatcher.a5");
+  const customer = Number((await one("insert into customer (branch_id, name, phone, street, city) values (5, 'Rosa Klein', '270 555 0110', '3 Hill Street', 'Bowling Green') returning id")).id);
+  const card = { name: "Rosa Klein", phone: "270 555 0111", street: "3 Hill Street", city: "Bowling Green", email: "" };
+  for (const [sent, kept] of [["270 555 0122", "270 555 0122"], [undefined, "270 555 0122"], ["12", "270 555 0122"], ["", null]]) {
+    await office.request.post(`/api/customers/${customer}`, { data: { ...card, secondPhone: sent }, headers: { Origin: baseURL! } });
+    expect((await one("select (select number from customer_phone where customer_id = $1 and place = 2) as number", [customer])).number, `sent ${sent}`).toBe(kept);
+  }
+  await admin.end();
+});
+
 test("a customer without an online account: quote accepted on the phone, invoice paid by check", async ({ browser }) => {
   // Walter Hale has one job that waits and one that is finished.
   const admin = new pg.Client({ connectionString: adminUrl });

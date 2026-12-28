@@ -1,6 +1,7 @@
 import { action, Refused } from "@/server/action";
 import { customerForm } from "@/server/customers";
 import { peopleStep } from "@/server/people";
+import { savePhone } from "@/server/phones";
 
 export const POST = action("POST /api/customers/[id]", customerForm, ({ id, input, work }) =>
   peopleStep(work(async (db) => {
@@ -9,6 +10,7 @@ export const POST = action("POST /api/customers/[id]", customerForm, ({ id, inpu
       [id, input.name, input.phone, input.street, input.city],
     );
     if (!rows[0]) throw new Refused(404, "This customer was not found.");
+    if (input.secondPhone !== undefined) await savePhone(db, id, 2, input.secondPhone);
     if (input.email) await db.query("select app.set_customer_email($1, $2)", [id, input.email]);
     else if (rows[0].account) throw new Refused(400, "Please check the marked fields.", { fields: { email: ["This customer signs in with an address. It can be changed, but not taken away."] } });
     return {};

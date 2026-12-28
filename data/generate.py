@@ -355,8 +355,10 @@ def load(db, company):
     for table, columns in COLUMNS.items():
         columns += ", number" if table in NUMBERED else ""
         # The triggers would write numbers, history and invoices a second time. The booking rule is
-        # not a trigger and stays on, so data with an overlap cannot be loaded.
-        db.execute(f"alter table {table} disable trigger user")
+        # not a trigger and stays on, so data with an overlap cannot be loaded. For the customers they stay on, too:
+        # they carry the phone numbers into their own table.
+        switch = "enable" if table == "customer" else "disable"
+        db.execute(f"alter table {table} {switch} trigger user")
         with db.cursor().copy(f"copy {table} (id, {columns}) from stdin") as copy:
             # The history and the messages are numbered in the order of time, like in real life.
             rows = company.rows[table]

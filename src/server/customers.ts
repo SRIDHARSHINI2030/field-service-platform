@@ -4,9 +4,13 @@ import { Refused } from "./action";
 import type { Database } from "./database";
 import { emailAddress, personName } from "./people";
 
+const phoneNumber = z.string().trim().regex(/^[\d ()+.-]{7,25}$/, "Enter a phone number.");
+
 export const customerForm = z.object({
   name: personName,
-  phone: z.string().trim().regex(/^[\d ()+.-]{7,25}$/, "Enter a phone number."),
+  phone: phoneNumber,
+  // The form of the next version sends this one. It may arrive here while both versions are in use.
+  secondPhone: z.union([z.literal(""), phoneNumber]).optional(),
   street: z.string().trim().min(1, "Enter the street and number.").max(200, "Please keep it under 200 characters."),
   city: z.string().trim().min(1, "Enter the city.").max(100, "Please keep it under 100 characters."),
   email: z.union([z.literal(""), emailAddress]),
