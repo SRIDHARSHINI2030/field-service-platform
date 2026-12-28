@@ -43,7 +43,10 @@ export async function migrate(adminUrl: string, webUrl: string, files = FILES) {
     }
 
     const web = new URL(webUrl);
-    await client.query(`alter role ${client.escapeIdentifier(web.username)} login password ${client.escapeLiteral(decodeURIComponent(web.password))}`);
+    const account = client.escapeIdentifier(web.username);
+    // Some hosts let nobody connect who was not allowed to by name.
+    await client.query(`grant connect on database ${client.escapeIdentifier(client.database!)} to ${account}`);
+    await client.query(`alter role ${account} login password ${client.escapeLiteral(decodeURIComponent(web.password))}`);
   } finally {
     await client.end();
   }

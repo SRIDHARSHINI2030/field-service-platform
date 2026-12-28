@@ -56,6 +56,15 @@ test("a change steps aside for a long query, so that nobody waits behind it for 
   report("migrate", `A table change while a query of 6 seconds runs: the longest wait of anybody else was ${Math.round(longest)} ms, and the change was made afterwards`);
 });
 
+test("the website may connect also where nobody may by default", async () => {
+  await db.admin.query("revoke connect on database migrating from public");
+  await migrate(adminUrl, webUrl, folder);
+  const web = new pg.Client({ connectionString: webUrl });
+  await web.connect();
+  expect((await web.query("select current_user as name")).rows[0].name).toBe("fsp_web");
+  await web.end();
+});
+
 test("a change with a mistake leaves nothing behind", async () => {
   change("103_wrong.sql", "create table half_made (id integer); select nonsense;");
   await expect(migrate(adminUrl, webUrl, folder)).rejects.toThrow("103_wrong.sql failed");
