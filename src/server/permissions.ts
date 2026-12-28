@@ -73,6 +73,9 @@ export const PERMISSIONS = {
   "GET /api/invoices/[id]/pdf": ["owner", "dispatcher", "customer"],
   // Anyone can call this one, but only a message with the card company's signature is read.
   "POST /api/card-messages": ["visitor", "owner", "dispatcher", "technician", "customer"],
+  // Whoever runs the website asks these two. They tell nothing but yes or no.
+  "GET /api/alive": ["visitor", "owner", "dispatcher", "technician", "customer"],
+  "GET /api/ready": ["visitor", "owner", "dispatcher", "technician", "customer"],
 } as const satisfies Record<string, readonly Who[]>;
 
 export type Route = keyof typeof PERMISSIONS;

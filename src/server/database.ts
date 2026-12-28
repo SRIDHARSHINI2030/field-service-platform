@@ -31,6 +31,24 @@ function pool() {
   return store.fspPool;
 }
 
+let reached = false;
+
+/**
+ * A new copy of the website may have visitors once the database has answered it. After that the answer stays
+ * yes. When the database is gone it is gone for every copy, and taking all of them away would only replace the
+ * website's own message with an empty page.
+ */
+export async function hasReachedDatabase() {
+  reached ||= await pool().query("select 1").then(
+    () => true,
+    (error: Error) => {
+      console.error("Not ready, the database does not answer:", error.message);
+      return false;
+    },
+  );
+  return reached;
+}
+
 /** For what happens without anyone signed in: signing in, and messages from the card company. It cannot read any table. */
 export const withoutPerson = <T extends pg.QueryResultRow>(sql: string, values: unknown[]) => pool().query<T>(sql, values);
 
