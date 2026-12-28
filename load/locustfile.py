@@ -114,7 +114,14 @@ class Technician(Staff):
     @task(1)
     def open_job(self):
         if self.jobs:
-            self.client.get(f"/day/{random.choice(self.jobs)}", name="page: day, job")
+            job = random.choice(self.jobs)
+            with self.client.get(f"/day/{job}", name="page: day, job", catch_response=True) as answer:
+                # The dispatcher may have given the job to somebody else since the list was opened. Then "not found"
+                # is right, but only if the job is really gone from this day.
+                if answer.status_code == 404:
+                    self.look_at_the_day()
+                    if job not in self.jobs:
+                        answer.success()
 
 
 class Owner(Staff):
